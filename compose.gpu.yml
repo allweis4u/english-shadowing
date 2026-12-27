@@ -1,0 +1,16 @@
+# 用顯示卡轉錄和翻譯。要有 NVIDIA 顯示卡和 NVIDIA Container Toolkit。
+#
+# 這段不放進 docker-compose.yml，是因為 Docker 找不到 nvidia 驅動時會整個起不來。程式本身兩種
+# 都能跑：server.py 先試 CUDA，失敗就退回 CPU 的 small／int8，所以沒顯示卡的人照樣用得了，
+# 只是轉錄慢一些。
+#
+#   docker compose -f docker-compose.yml -f compose.gpu.yml up -d
+services:
+  reader:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

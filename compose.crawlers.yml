@@ -1,0 +1,14 @@
+# 接到 crawlers 這個共用網路後面，由別的服務當入口轉接，網址變成 english.crawlers.localhost。
+# 單獨使用這個 app 的話用不到，直接連 http://127.0.0.1:8770 就好。
+#
+#   docker compose -f docker-compose.yml -f compose.crawlers.yml up -d
+services:
+  reader:
+    networks:
+      default: {}
+      crawlers:
+        aliases: [english]
+
+networks:
+  crawlers:
+    external: true

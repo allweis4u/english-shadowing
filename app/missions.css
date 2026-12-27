@@ -1,0 +1,92 @@
+/* 英文對話任務 */
+.mission,.missions { --tone:#8fbdff; }
+.missions .cafe,.missions.cafe { --tone:#ffbc84; }
+.missions .train,.missions.train { --tone:#8fbdff; }
+.missions .mystery,.missions.mystery { --tone:#c3a6ff; }
+.missions .deal,.missions.deal { --tone:#7bdac9; }
+.mission-intro { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; color:#c9cddb; margin-bottom:22px; }
+.mission-intro span { color:var(--accent); white-space:nowrap; }
+.mission-grid,.mission-play { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.mission-card,.mission-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.mission-card { padding:24px; background:linear-gradient(115deg,var(--panel) 50%,color-mix(in srgb,var(--tone) 10%,var(--panel))); }
+.mission-card:hover,.mission-card:focus-visible { border-color:var(--tone); }
+.mission-card h3,.mission-title h2 { font-size:21px; line-height:1.35; margin:12px 0 0; }
+.mission-level,.mission-header strong small {
+  display:inline-block; padding:3px 8px; border-radius:7px; margin-right:6px; font:700 13px/1.35 "Segoe UI",sans-serif;
+  color:var(--tone); background:color-mix(in srgb,var(--tone) 12%,transparent);
+}
+.mission-card p,.mission-brief p { font-size:15px; line-height:1.7; color:#c7cad5; margin:8px 0 18px; text-wrap:pretty; }
+.mission-card strong { color:var(--tone); font-size:15px; }
+.mission-pass { font-size:14px; color:#87dfc4; margin-left:18px; }
+.scene { width:26%; max-width:136px; color:var(--tone); }
+.mission-note { margin-top:20px; color:var(--muted); font-size:14px; line-height:1.7; }
+.mission-play { grid-template-columns:minmax(280px, .92fr) minmax(0, 1.8fr); align-items:start; }
+.mission-brief { padding:22px; }
+.mission-title .scene { width:72px; }
+.mission-brief .round { border-top:1px solid var(--border); padding-top:18px; }
+.mission-brief .round b { color:var(--fg); }
+.mission-brief ol { list-style:none; padding:0; margin:14px 0 0; display:grid; gap:14px; }
+.mission-brief li { display:flex; align-items:flex-start; gap:10px; line-height:1.6; font-size:15px; color:#e4e6ed; }
+.mission-brief li span {
+  display:grid; place-items:center; width:23px; height:23px; flex:none; border-radius:50%;
+  border:1px solid #525866; color:#babfce; font-size:13px; font-weight:600;
+}
+.mission-brief li.met,.mission-result strong { color:#88e6cc; }
+.mission-brief li.met span { background:#88e6cc; color:#12181d; border-color:transparent; }
+.mission-chat { padding:0; overflow:hidden; }
+.mission-header { display:flex; align-items:center; gap:12px; padding:15px 20px; min-height:62px; border-bottom:1px solid var(--border); }
+.mission-header strong { flex:1; font-size:18px; }
+.mission-header strong small { vertical-align:2px; margin-left:4px; }
+.mission-header button { font-size:13px; padding:5px 8px; color:#bfc3cf; }
+#missionLog { overflow-y:auto; height:clamp(220px,42dvh,500px); padding:22px; scroll-padding:14px; background:#14161c; }
+#missionLog:has(> :only-child) { height:auto; min-height:clamp(150px,24dvh,245px); }
+.mission-line { display:flex; align-items:center; gap:6px; }
+.mission-line:not(:first-child) { margin-top:18px; }
+.mission-line button { display:none; color:var(--muted); border:0; padding:6px; }
+.can-read .mission-line button { display:inline-flex; }
+.mission-line button[aria-pressed="true"] { background:#ffffff14; color:var(--tone); }
+.mission-ai,.mission-user {
+  width:fit-content; max-width:86%; padding:12px 17px; margin-top:18px; border-radius:16px 16px 16px 3px;
+  background:#262a34; line-height:1.55; font-size:18px; overflow-wrap:anywhere; white-space:pre-wrap;
+}
+.mission-ai:first-child { margin-top:0; }
+.mission-user { margin-left:auto; color:#171921; background:var(--tone); border-radius:16px 16px 3px; }
+.mission-chat details { font-size:14px; color:#dadde8; overflow-wrap:anywhere; line-height:1.7; }
+.mission-chat summary { width:fit-content; cursor:pointer; color:var(--tone); }
+#missionLog details,.mission-wait { margin-top:8px; }
+.mission-wait { color:var(--muted); font-size:15px; }
+#missionForm,.mission-result { padding:14px 20px 16px; border-top:1px solid var(--border); }
+#missionForm>div,.mission-result>div { display:flex; gap:10px; margin-top:10px; }
+#missionInput {
+  flex:1; min-width:0; resize:vertical; min-height:52px; max-height:180px; padding:10px 12px;
+  font:16px/1.45 "Segoe UI",system-ui,sans-serif; border:1px solid #454957; border-radius:10px; background:#101217; color:var(--fg);
+}
+#missionInput:focus { border-color:var(--tone); outline:1px solid var(--tone); }
+#missionForm small { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; font-size:13px; margin-top:10px; }
+#missionForm [role="alert"] { margin:8px 0; font-size:14px; color:#ffb694; }
+.mission-result strong { margin-right:6px; }
+.mission-result span { color:#c7cad5; font-size:15px; }
+@media(max-width:1000px) {
+  .mission-card { padding:18px; }
+  .mission-card .scene { width:20%; }
+  .mission-play { gap:12px; }
+}
+@media(max-width:760px) {
+  .mission-grid,.mission-play { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .mission-card { padding:16px; }
+  .mission-card h3,.mission-title h2 { font-size:18px; margin:8px 0 0; }
+  .mission-card p,.mission-brief p,.mission-brief li { font-size:14px; }
+  .mission-brief { padding:14px; }
+  .mission-brief p { margin:6px 0 10px; }
+  .mission-brief ol { margin:8px 0 0; gap:6px; }
+  .mission-brief .round { padding-top:10px; }
+  .mission-header,#missionForm,.mission-result { padding:12px; }
+  .mission-header { min-height:48px; gap:6px; flex-wrap:wrap; }
+  .mission-header strong { font-size:16px; }
+  .mission-header small { font-size:12px; }
+  #missionLog { padding:12px; height:clamp(150px,100svh - 665px,310px); }
+  #missionLog:has(> :only-child) { min-height:106px; }
+  .mission-ai,.mission-user { font-size:16px; padding:10px 12px; max-width:93%; }
+  #missionForm button,.mission-result .primary,.mission-result button { padding:10px 13px; }
+  #missionForm small span { display:none; }
+}

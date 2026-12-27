@@ -1,0 +1,21 @@
+name: english-learning
+
+services:
+  reader:
+    build: .
+    ports:
+      - "127.0.0.1:8770:8770"   # 只綁在本機，不對區域網路開
+    volumes:
+      - ./app:/srv/app           # 程式（改了不用重建 image）
+      - ./library:/srv/library   # 逐字稿
+      - ./models:/models         # Whisper large-v3-turbo 快取和 Kokoro 語音模型
+      - "${NOVELS_PATH:-./novels}:/novels:ro"   # 小說章節資料夾（見 README），只讀
+    environment:
+      - CODEX_BRIDGE=http://host.docker.internal:8771   # 本機轉接程式（codex_bridge.bat，用已登入的 Claude Code）
+      - OLLAMA_URL=http://host.docker.internal:11434   # 本機 Qwen4 → Gemma 4 翻譯備援（Claude 不能用時）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - path: .env               # 選用的小說和 Ollama 設定
+        required: false
+    restart: unless-stopped

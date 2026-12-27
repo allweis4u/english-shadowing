@@ -1,0 +1,9 @@
+.venv
+library
+models
+audio
+.env
+novels
+dist
+**/__pycache__
+**/*.pyc

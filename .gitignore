@@ -1,0 +1,17 @@
+# 密碼和金鑰
+.env
+.env.*
+!.env.example
+.bridge_key
+.codex_bridge_key
+
+# 你的資料：逐字稿、音檔、單字本、模型。這些是跑出來的，不進版控。
+/library/
+/models/
+/dist/
+/novels/
+
+# 執行時產生
+.venv/
+__pycache__/
+*.pyc

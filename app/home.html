@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podcast 跟讀</title>
+<style>
+  :root { color-scheme: dark; }
+  select option, select optgroup { background:#18181b; color:#e8e8ea; }
+  :root { --bg:#0e0e10; --panel:#18181b; --fg:#e8e8ea; --muted:#8b8b93; --border:#2a2a30; --accent:#f5c542; --ok:#5fd38d; --err:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:"Segoe UI",system-ui,sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 80px; }
+  .hbar { position: sticky; top: 0; z-index: 10; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .hbar .wrap { padding: 16px 20px 0; }
+  .hbar .tabs { border-bottom: 0; margin: 8px 0 0; }
+  .wrap.main { padding-top: 20px; }
+  h1 { font-size:26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size:17px; margin-bottom: 20px; }
+  .bar { display:flex; gap:8px; align-items:center; margin-bottom: 16px; flex-wrap: wrap; }
+  .bar button, .bar select { background:transparent; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:7px 14px; font:inherit; font-size:18px; cursor:pointer; }
+  h2 { font-size:17px; color: var(--accent); margin: 28px 0 10px; font-weight: 600; }
+  .ep { display:flex; gap:14px; align-items:center; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--panel); margin-bottom:10px; }
+  .ep img { width:56px; height:56px; border-radius:8px; flex:none; background:#333; }
+  .info { flex:1; min-width:0; }
+  .title { font-size:18px; font-weight:600; line-height:1.35; }
+  .meta { font-size:17px; color:var(--muted); margin-top:4px; }
+  .act { flex:none; text-align:right; min-width:120px; }
+  .act button { background:var(--accent); color:#111; border:0; border-radius:6px; padding:7px 14px; font:inherit; font-size:16px; font-weight:600; cursor:pointer; }
+  .act a { color:var(--ok); font-size:16px; font-weight:600; text-decoration:none; border:1px solid var(--ok); border-radius:6px; padding:6px 14px; display:inline-block; }
+  .act .st { font-size:14px; color:var(--muted); }
+  .act .err { font-size:14px; color:var(--err); }
+  .prog { height:4px; background:var(--border); border-radius:2px; margin-top:6px; overflow:hidden; }
+  .prog i { display:block; height:100%; background:var(--accent); width:0; transition:width .4s; }
+  .empty { color: var(--muted); padding: 20px 0; }
+  .tabs { display:flex; flex-wrap:wrap; white-space:nowrap; gap:4px; border-bottom:1px solid var(--border); margin:8px 0 18px; align-items:flex-end; }
+  .tabs a { color:var(--muted); text-decoration:none; padding:9px 16px; font-size:19px; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tabs a.on { color:var(--fg); border-bottom-color:var(--accent); font-weight:600; }
+  .tabs a[data-tab="review"] { margin-left:auto; }
+  .bar input[type=checkbox] { width:18px; height:18px; }
+  .bar input { background:transparent; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:7px 12px; font:inherit; font-size:18px; }
+  .bar .sp { flex:1; }
+  .bar label { font-size:18px; color:var(--muted); display:flex; gap:4px; align-items:center; cursor:pointer; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap:14px; }
+  /* 找節目 */
+  .finder { border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:16px; display:grid; gap:12px; }
+  .finder form { display:flex; gap:8px; flex-wrap:wrap; }
+  .finder input { flex:1 1 240px; min-width:0; background:transparent; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:7px 12px; font:inherit; font-size:18px; }
+  .finder h3 { margin:0; font-size:16px; color:var(--muted); font-weight:600; }
+  .found { display:flex; gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--border); }
+  .found img { width:52px; height:52px; border-radius:8px; flex:none; object-fit:cover; }
+  .found .who { flex:1; min-width:0; }
+  .found .who a { font-size:17px; }
+  .found .a { color:var(--muted); font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .found button { flex:none; background:transparent; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 14px; font:inherit; font-size:16px; cursor:pointer; }
+  .found button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+  .channel-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; text-decoration:none; color:var(--fg); display:flex; flex-direction:column; min-width:0; transition:border-color .15s; }
+  .channel-card:hover { border-color:var(--accent); }
+  .channel-card img { width:100%; aspect-ratio:1; border-radius:8px; background:#333; display:block; }
+  .channel-card .n { font-size:16px; font-weight:600; margin-top:8px; line-height:1.3; min-height:2.6em; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .channel-card .a { font-size:13px; color:var(--muted); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .channel-card .r { font-size:13px; color:var(--accent); }
+  .showhead { display:flex; gap:16px; align-items:center; margin-bottom:16px; }
+  .showhead img { width:96px; height:96px; border-radius:10px; background:#333; }
+  .showhead .t { font-size:23px; font-weight:700; }
+  .back { color:var(--muted); text-decoration:none; font-size:16px; display:inline-block; margin-bottom:12px; }
+  .back:hover { color:var(--fg); }
+  .tag { font-size:13px; color:var(--accent); border:1px solid #f5c54255; border-radius:4px; padding:0 5px; margin-left:4px; }
+  /* 逐字稿有缺口：橘色，跟單字數那種中性標記分開 */
+  .tag.gap { color:#ffb366; border-color:#ffb36655; }
+  .tag.gap button { margin-left:6px; font:inherit; font-size:13px; color:inherit; background:none;
+                    border:0; border-left:1px solid #ffb36655; padding:0 0 0 6px; cursor:pointer; text-decoration:underline; }
+  .tag.gap button:hover { color:var(--fg); }
+  .tag.gap button:disabled { cursor:default; text-decoration:none; opacity:.8; }
+  /* 複習本 */
+  .rv { display:flex; gap:14px; padding:18px 12px; border-bottom:1px solid var(--border); align-items:flex-start; }
+  .rv.playing { background:#f5c5420d; }
+  .rv .play { flex:none; width:42px; height:42px; border-radius:50%; border:1px solid var(--border); background:transparent; color:var(--accent); cursor:pointer; font-size:18px; }
+  .rv .play:hover, .rv.playing .play { border-color:var(--accent); }
+  .rv .body { flex:1; min-width:0; }
+  .rv .w { font-size:29px; font-weight:700; color:var(--accent); }
+  .rv .w i { font-size:17px; color:var(--muted); font-weight:400; margin-left:6px; }
+  .rv .d { font-size:22px; line-height:1.55; margin-top:2px; }
+  .rv .z { color:#b8b8c0; font-size:20px; margin-top:2px; }
+  .rv .src { font-size:20px; line-height:1.6; margin-top:8px; opacity:.85; }
+  .rv .src mark, .rv .ex mark { background:none; color:var(--accent); font-weight:600; }
+  .rv .ex { margin-top:8px; padding-left:10px; border-left:2px solid var(--border); }
+  .rv .ex div { font-size:20px; line-height:1.6; }
+  .rv .ex .exz { color:#b8b8c0; font-size:18px; margin-bottom:4px; }
+  .rv .lbl { font-size:16px; color:var(--muted); letter-spacing:.05em; margin-top:8px; }
+  .rv .m { font-size:17px; color:var(--muted); margin-top:8px; }
+  .rv .m a { color:var(--muted); } .rv .m a:hover { color:var(--accent); }
+  .rv .del { background:none; border:0; color:var(--muted); font-size:22px; cursor:pointer; }
+  .rv .del:hover { color:var(--err); }
+  .rv .delbox { flex:none; display:flex; gap:6px; align-items:flex-start; }
+  .rv .delbox .yes, .rv .delbox .no { border-radius:6px; padding:6px 12px; font:inherit; font-size:17px; cursor:pointer; white-space:nowrap; }
+  .rv .delbox .yes { background:var(--err); color:#fff; border:1px solid var(--err); font-weight:600; }
+  .rv .delbox .yes:hover { background:#ff4f4f; }
+  .rv .delbox .no { background:transparent; color:var(--fg); border:1px solid #55555d; }
+  .rv .delbox .no:hover { border-color:var(--fg); }
+  .rv .en { font-size:23px; line-height:1.65; }
+  .hide .rv .hid { filter:blur(7px); cursor:pointer; transition:filter .15s; }
+  .hide .rv .hid.show { filter:none; }
+  .grp { font-size:19px; color:var(--accent); margin:22px 0 4px; display:flex; gap:8px; align-items:center; }
+  .grp img { width:22px; height:22px; border-radius:4px; }
+  .bar button.on { border-color:var(--accent); color:var(--accent); }
+  .zoom { display:flex; gap:4px; margin:0 0 6px 10px; }
+  .zoom button { background:transparent; color:var(--muted); border:1px solid var(--border); border-radius:6px; padding:3px 10px; font:inherit; font-size:15px; cursor:pointer; }
+  .zoom button:hover { color:var(--fg); border-color:var(--accent); }
+  @media (max-width: 720px) {
+    .hbar .wrap { position:relative; padding:14px 12px 0; }
+    .wrap.main { padding:14px 12px 48px; }
+    h1 { font-size:21px; padding-right:92px; }
+    .zoom { position:absolute; top:14px; right:12px; }
+    .sub { margin:10px 0; font-size:14px; line-height:1.5; }
+    .tabs { justify-content:space-between; gap:0; }
+    .tabs a { padding:9px 3px; font-size:clamp(14px, 4vw, 17px); }
+    .tabs a[data-tab="review"] { margin-left:0; }
+    .grid { gap:10px; grid-template-columns:repeat(auto-fill, minmax(min(140px, 100%), 1fr)); }
+    .bar select { max-width:100%; }
+  }
+  .lp { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:15px; color:var(--accent); }
+  .lp.none { color:var(--muted); }
+  .lp.done { color:var(--ok); }
+  .lp i { flex:1; max-width:220px; height:4px; background:var(--border); border-radius:2px; overflow:hidden; display:block; }
+  .lp i b { display:block; height:100%; background:currentColor; }
+  .kk { font-size:19px; font-weight:400; color:#c9c9d1; margin-left:10px; font-family:'Segoe UI','Lucida Sans Unicode','Arial Unicode MS',sans-serif; }
+  .say { background:none; border:0; cursor:pointer; font-size:20px; padding:0 4px; margin-left:6px; vertical-align:middle; opacity:.75; }
+  .say:hover, .say.on { opacity:1; transform:scale(1.1); }
+  .say.sm { font-size:16px; margin-left:4px; }
+  .books { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+  .book { display:block; padding:16px 18px; border:1px solid var(--border); border-radius:10px; color:var(--fg); text-decoration:none; }
+  .book:hover { border-color:var(--accent); }
+  .book b { display:block; font-size:21px; margin-bottom:6px; }
+  .chs { display:flex; flex-direction:column; }
+  .chapter { display:flex; align-items:center; gap:12px; padding:10px 6px; border-bottom:1px solid var(--border); color:var(--fg); text-decoration:none; font-size:19px; }
+  .chapter:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  .chapter .n { color:var(--muted); width:3.2em; text-align:right; flex:none; font-variant-numeric:tabular-nums; }
+  .chapter .t { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .chapter .st { font-size:15px; color:var(--muted); flex:none; }
+  .chapter .st.ok { color:var(--accent); }
+</style>
+<link rel="stylesheet" href="/study.css">
+<link rel="stylesheet" href="/missions.css">
+<link rel="stylesheet" href="/detective.css">
+<script src="/grammar.js"></script>
+<link rel="stylesheet" href="/episodes.css">
+<link rel="stylesheet" href="/library.css">
+<script src="/channel_cache.js"></script>
+<script src="/episodes.js"></script>
+<script src="/captions.js"></script>
+</head>
+<body class="home">
+<header class="hbar"><div class="wrap hwrap">
+  <a class="brand" href="#today"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M8 16v4m5-9v14m5-18v22m5-17v12m5-9v6" stroke="#191710" stroke-width="2.8" stroke-linecap="round"/></svg>Podcast 跟讀</a>
+  <nav class="tabs">
+    <a href="#today" data-tab="today">今日</a>
+    <a href="#channels" data-tab="channels">頻道</a>
+    <a href="#new" data-tab="new">最新集數</a>
+    <a href="#library" data-tab="library">擷取清單<span id="captureBadge" hidden></span></a>
+    <a href="#novels" data-tab="novels">小說</a>
+    <a href="#games" data-tab="games">遊戲室</a>
+    <a href="#review" data-tab="review">複習本</a>
+    <span class="zoom"><button id="zm" title="字小一點">A−</button><button id="zp" title="字大一點">A+</button></span>
+  </nav>
+</div>
+<section class="wrap" id="libraryPlayer" aria-label="擷取清單播放器" hidden>
+  <audio id="libraryAudio"></audio>
+  <div class="transport">
+    <button id="libPrev" title="上一集" aria-label="上一集"></button>
+    <button id="libToggle" aria-label="播放"></button>
+    <button id="libNext" title="下一集" aria-label="下一集"></button>
+  </div>
+  <div class="now">
+    <div aria-live="polite"><span id="libState"></span><strong id="libTitle"></strong></div>
+    <div><input type="range" id="libSeek" min="0" step="0.1" value="0" aria-label="播放進度"><span id="libTime"></span></div>
+  </div>
+  <div class="player-options">
+    <select id="libSpeed" aria-label="播放速度" title="播放速度">
+      <option value="0.75">0.75×</option><option value="0.85">0.85×</option><option value="1" selected>1×</option>
+      <option value="1.1">1.1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+    </select>
+    <label><span>播完後</span><select id="afterPlay" aria-label="播完後" title="播完後">
+      <option value="stop">單集停止</option><option value="next">播放下一集</option>
+      <option value="loop">清單循環</option><option value="one">單集循環</option>
+    </select></label>
+    <button id="libCaptions" aria-pressed="false" title="顯示 Windows 桌面字幕">桌面字幕</button>
+    <button id="libClose" title="停止播放並收起播放器" aria-label="停止播放並收起播放器">×</button>
+  </div>
+  <div class="player-note" id="libError" role="alert"></div>
+  <div class="player-note" id="libCaptionStatus" role="status"></div>
+</section>
+</header>
+<div class="wrap main"><div id="view"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDur = s => !s ? '' : (s >= 3600 ? Math.floor(s/3600) + ' 小時 ' : '') + Math.round(s % 3600 / 60) + ' 分';
+const fmtTime = iso => new Date(iso).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+const fmtDate = iso => { const d = new Date(iso); return d.getFullYear() === new Date().getFullYear() ? fmtTime(iso) : d.toLocaleDateString('zh-TW'); };
+const pref = (k, d) => localStorage[k] ?? d;
+const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`).join('');
+let SOURCES = null, route = 0;
+
+async function getJSON(url) {
+  const r = await fetch(url); const d = await r.json();
+  if (!r.ok || d.error) throw new Error(d.error || r.statusText);
+  return d;
+}
+async function postJSON(url, body) {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const d = await r.json();
+  if (!r.ok || d.error) throw new Error(d.error || r.statusText);
+  return d;
+}
+async function sources() {
+  if (!SOURCES) { SOURCES = await getJSON('/api/sources'); MINE = SOURCES.mine || MINE; }
+  return SOURCES;
+}
+async function srcSelect() {
+  const d = await sources();
+  const cur = d.sources.some(x => x.id === localStorage.src) ? localStorage.src : d.default;
+  const top = d.sources.filter(x => x.id.startsWith('top:')), lists = d.sources.filter(x => !x.id.startsWith('top:'));
+  return `<select id="src"><optgroup label="Apple 排行榜前 10 名">${opts(top.map(x => [x.id, x.name.replace('排行榜 · ', '')]), cur)}</optgroup>
+    <optgroup label="精選節目">${opts(lists.map(x => [x.id, x.name]), cur)}</optgroup></select>`;
+}
+
+// ---------- 集數列（三個頁面共用）
+function epRow(e, meta, library=false) {
+  Episodes.remember(e);
+  return `<div class="ep" id="ep-${e.id}">
+    <img src="${esc(e.art)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+    <div class="info"><div class="title">${esc(e.title)}</div><div class="meta">${meta}</div><div class="rating">${Episodes.rating(e)}</div></div>
+    ${library ? `<div class="lib-actions"><button class="lib-play" data-lib-play="${e.id}">播放</button>
+      <button class="lib-del" data-lib-del="${e.id}" title="刪除這一集">刪除</button>` : ''}
+    <div class="act">${Episodes.action(e)}</div>${library ? '</div>' : ''}</div>`;
+}
+const epMeta = (e, showName = true, rank = false) =>
+  [ (rank ? '#' + e.rank + ' ' : '') + (showName ? esc(e.show) : ''), fmtDate(e.pub), fmtDur(e.duration) ].filter(Boolean).join(' · ');
+
+function sortEps(eps, how) {
+  const by = {
+    new: (a, b) => b.pub.localeCompare(a.pub), old: (a, b) => a.pub.localeCompare(b.pub),
+    long: (a, b) => (b.duration||0) - (a.duration||0), short: (a, b) => (a.duration||1e9) - (b.duration||1e9),
+    rank: (a, b) => a.rank - b.rank || b.pub.localeCompare(a.pub),
+  }[how];
+  return by ? [...eps].sort(by) : eps;
+}
+const SORT_EP = [['new','最新發布'],['old','最早發布'],['long','最長'],['short','最短']];
+
+// ---------- 頁面：頻道
+async function viewChannels(my, today=false) {
+  const select = await srcSelect();
+  if (my !== route) return;
+  $('view').innerHTML = `<div class="bar directory">${select}<div class="by-level">${Object.entries(Episodes.bands).map(([key, label])=>`<button data-list="list:${key}">${label}</button>`).join('')}</div><span class="sp"></span><button id="find">找節目</button></div>
+    <div id="finder" hidden></div>
+    <div class="channel-switch"><a href="#channels" aria-current="${!today}">全部頻道</a><a href="#channels/today" aria-current="${today}">今天有更新</a>
+      ${today?'<small id="todayStatus" role="status"></small><button id="refreshToday">立即更新</button>':''}</div>
+    <div id="grid"><div class="empty">讀取中…</div></div>`;
+  $('find').onclick = () => finder($('finder').hidden);
+  for (const b of document.querySelectorAll('[data-list]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.list===$('src').value));
+    b.onclick=()=>{ $('src').value=b.dataset.list; $('src').onchange(); };
+  }
+  $('src').onchange = () => { localStorage.src = $('src').value; render(); };
+  const src = $('src').value;
+  function display(shows) {
+    const ranked = src.startsWith('top:');
+    if (!shows.length && src === MINE) {
+      $('grid').innerHTML = '<div class="empty">還沒加入節目。按右上角「找節目」用名稱搜尋，加進來的就會列在這裡。</div>';
+      return;
+    }
+    $('grid').innerHTML = `<div class="grid">${shows.map(s => `
+      <a class="channel-card" href="#channel/${s.id}${today?'/updates':''}" title="${esc(s.name)} · ${esc(s.author)}"><img src="${esc(s.art)}" alt="" loading="lazy">
+        <div class="n">${ranked ? `<span class="r">#${s.rank}</span> ` : ''}${esc(s.name)}</div>
+        <div class="a">${today?`今天 ${s.count} 集 · ${ChannelData.time(s.latest.pub)}`:esc(s.author)}</div><div class="card-bands">${Episodes.labels(s)}</div></a>`).join('')}</div>`;
+  }
+  if(today) {
+    $('refreshToday').onclick = ChannelData.watch({src,limit:Infinity,onToday(shows,state) {
+      todayStatus(state);
+      if(shows.length) display(shows);
+      else $('grid').innerHTML = `<div class="empty">${todayEmpty(state)}</div>`;
+    }});
+    return;
+  }
+  try {
+    const shows = await ChannelData.directory(src);
+    if (my === route) display(shows);
+  } catch (err) { if(my===route) $('grid').innerHTML = `<div class="empty">讀取失敗：${esc(err.message)}</div>`; }
+}
+
+// ---------- 找節目：用名稱搜尋 Apple 的節目目錄，加進來的歸到「自己加的」
+let MINE = 'list:mine';   // 伺服器會在 /api/sources 告訴我們這個來源的代號
+async function finder(open) {
+  const box = $('finder');
+  box.hidden = !open;
+  $('find').setAttribute('aria-pressed', String(open));
+  if (!open || box.dataset.ready) return;
+  box.dataset.ready = '1';
+  box.className = 'finder';
+  box.innerHTML = `<form id="findForm"><input id="findTerm" type="search" placeholder="節目名稱，例如 Planet Money"
+      aria-label="搜尋節目名稱" maxlength="80" required><button type="submit">搜尋</button></form>
+    <div id="findOut"></div><div id="findMine"></div>`;
+  $('findForm').onsubmit = async e => {
+    e.preventDefault();
+    const term = $('findTerm').value.trim();
+    if (term.length < 2) return;
+    $('findOut').innerHTML = '<div class="empty">搜尋中…</div>';
+    try {
+      const d = await getJSON('/api/search?q=' + encodeURIComponent(term));
+      $('findOut').innerHTML = d.shows.length
+        ? `<h3>搜尋結果</h3>` + d.shows.map(found).join('')
+        : '<div class="empty">沒有找到這個節目。</div>';
+    } catch (err) { $('findOut').innerHTML = `<div class="empty">搜尋失敗：${esc(err.message)}</div>`; }
+  };
+  await showMine();
+}
+
+const found = s => `<div class="found"><img src="${esc(s.art)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+  <div class="who"><a href="#channel/${s.id}">${esc(s.name)}</a><div class="a">${esc([s.author, s.genre].filter(Boolean).join(' · '))}</div></div>
+  <button data-keep="${s.id}" aria-pressed="${s.mine ? 'true' : 'false'}">${s.mine ? '已加入' : '加入'}</button></div>`;
+
+async function showMine() {
+  // 已經加進來的也列在這裡，才有地方可以移除。
+  try {
+    const shows = await getJSON('/api/shows?src=' + encodeURIComponent(MINE));
+    $('findMine').innerHTML = shows.length
+      ? '<h3>已加入的節目</h3>' + shows.map(s => found({ ...s, mine: true })).join('')
+      : '';
+  } catch { $('findMine').innerHTML = ''; }
+}
+
+document.addEventListener('click', async e => {
+  const button = e.target.closest('[data-keep]');
+  if (!button) return;
+  const id = Number(button.dataset.keep), keep = button.getAttribute('aria-pressed') !== 'true';
+  button.disabled = true;
+  try {
+    await postJSON('/api/my-shows', { id, keep });
+    for (const b of document.querySelectorAll(`[data-keep="${id}"]`)) {
+      b.setAttribute('aria-pressed', String(keep));
+      b.textContent = keep ? '已加入' : '加入';
+    }
+    await showMine();
+    if ($('src') && $('src').value === MINE) render();   // 正在看「自己加的」就順手重畫
+  } catch (err) { alert('改不了：' + err.message); }
+  finally { button.disabled = false; }
+});
+
+function todayStatus({busy,failed,checkedAt}) {
+  $('refreshToday').disabled=busy;
+  $('todayStatus').textContent=busy?'檢查中…':failed?'部分頻道無法更新，稍後重試':checkedAt?'上次檢查 '+ChannelData.time(checkedAt):'';
+}
+function todayEmpty({busy,failed}) {
+  return busy?'正在檢查今天的新集數…':failed?'還無法確認今天的更新。':'今天還沒有新集數，稍後會自動檢查。';
+}
+
+// ---------- 頁面：最新集數
+async function viewNew(my) {
+  const ranked = () => $('src').value.startsWith('top:');
+  const select = await srcSelect();
+  if (my !== route) return;
+  $('view').innerHTML = `<div class="bar">${select}
+    <select id="days">${opts([[1,'最近 24 小時'],[2,'最近 2 天'],[3,'最近 3 天'],[7,'最近 7 天']], pref('days', 2))}</select>
+    <select id="sort"></select><span class="sp"></span><button id="reload">重新整理</button></div><div id="list"><div class="empty">讀取中…</div></div>`;
+  let eps = [];
+  const fillSort = () => {
+    const list = ranked() ? [...SORT_EP, ['rank','排行榜名次']] : SORT_EP;
+    const cur = list.some(x => x[0] === pref('sortNew', 'new')) ? pref('sortNew', 'new') : 'new';
+    $('sort').innerHTML = opts(list, cur);
+  };
+  const paint = () => {
+    $('list').innerHTML = eps.length ? sortEps(eps, $('sort').value).map(e => epRow(e, epMeta(e, true, ranked()))).join('')
+      : '<div class="empty">這段時間沒有新集數，可以把範圍調大。</div>';
+  };
+  const load = async (force=false) => {
+    $('list').innerHTML = '<div class="empty">讀取中…</div>';
+    try {
+      eps = await getJSON(`/api/new?days=${$('days').value}&src=${encodeURIComponent($('src').value)}${force?'&refresh=1':''}`);
+      if (my === route) paint();
+    } catch (err) { if (my===route) $('list').innerHTML = `<div class="empty">讀取失敗：${esc(err.message)}</div>`; }
+  };
+  fillSort();
+  $('src').onchange = () => { localStorage.src = $('src').value; fillSort(); load(); };
+  $('days').onchange = () => { localStorage.days = $('days').value; load(); };
+  $('sort').onchange = () => { localStorage.sortNew = $('sort').value; paint(); };
+  $('reload').onclick = () => load(true);
+  load();
+}
+
+// ---------- 頁面：擷取清單
+const SORT_LIB = [['listened','最近聽過'],['added','最近轉錄'],['new','最新發布'],['old','最早發布'],['show','節目名稱'],['long','最長'],['short','最短'],['vocab','收藏單字最多']];
+function progHTML(e) {
+  if (!e.pos || e.pos < 5) return '<div class="lp none">還沒聽</div>';
+  const pct = e.duration ? Math.min(100, e.pos / e.duration * 100) : 0, done = pct >= 97;
+  return `<div class="lp${done ? ' done' : ''}"><span>${done ? '✓ 聽完了' : '聽到 ' + fmtT(e.pos) + (e.duration ? ' / ' + fmtT(e.duration) : '')}${e.listened ? ' · ' + fmtDate(e.listened) : ''}</span>
+    ${e.duration ? `<i><b style="width:${pct.toFixed(1)}%"></b></i>` : ''}</div>`;
+}
+// 逐字稿中間空掉一大段，多半是 Whisper 跳過了一個 30 秒窗格，不是那裡真的沒人講話。
+function gapHTML(e) {
+  if (!e.gaps) return '';
+  return `<span class="tag gap" title="逐字稿有 ${e.gaps} 處超過 10 秒沒有字，可能是轉錄時跳掉的">
+    缺 ${e.gapSeconds} 秒<button data-fill-gaps="${e.id}">補回來</button></span>`;
+}
+async function viewLibrary(my) {
+  $('view').innerHTML = `<section id="captureJobs" aria-label="擷取進度" hidden></section>
+    <div class="bar"><select id="sort">${opts(SORT_LIB, pref('sortLib', 'added'))}</select>
+    <select id="showf"><option value="">全部節目</option></select>
+    <input id="q" placeholder="搜尋標題…" style="flex:1;min-width:140px"></div><div id="list"><div class="empty">讀取中…</div></div>`;
+  $('q').value = LibraryPlayer.query;
+  let lib = [], loadId = 0;
+  const paint = () => {
+    localStorage.sortLib = $('sort').value; localStorage.showLib = $('showf').value;
+    const q = $('q').value.trim().toLowerCase(), how = $('sort').value;
+    let eps = lib.filter(e => (!$('showf').value || e.show === $('showf').value) && (!q || (e.title + ' ' + e.show).toLowerCase().includes(q)));
+    eps = how === 'listened' ? eps.sort((a, b) => (b.listened || '').localeCompare(a.listened || '') || b.added.localeCompare(a.added))
+        : how === 'added' ? eps.sort((a, b) => b.added.localeCompare(a.added))
+        : how === 'show' ? eps.sort((a, b) => a.show.localeCompare(b.show) || b.pub.localeCompare(a.pub))
+        : how === 'vocab' ? eps.sort((a, b) => b.vocab - a.vocab || b.pub.localeCompare(a.pub))
+        : sortEps(eps, how);
+    $('list').innerHTML = !lib.length ? '<div class="empty">轉錄完成後就能在這裡播放。到 <a href="#channels">頻道</a> 或 <a href="#new">最新集數</a> 挑選集數。</div>'
+      : !eps.length ? '<div class="empty">沒有符合的集數。</div>'
+      : `<div class="meta" style="margin-bottom:8px">可播放 · 共 ${eps.length} 集</div>` + eps.map(e => epRow(e,
+          epMeta(e) + (e.vocab ? `<span class="tag">${e.vocab} 個單字</span>` : '') + (e.marks ? `<span class="tag">${e.marks} 個標記</span>` : '')
+          + gapHTML(e) + progHTML(e), true)).join('');
+    LibraryPlayer.setList(eps, $('q').value);
+  };
+  $('list').onclick = async event => {
+    const fill = event.target.closest('button[data-fill-gaps]');
+    if (fill && !fill.disabled) return fillGaps(fill);
+    // 刪除會連音檔和逐字稿一起不見，所以一定先問，而且把會留下來的東西講清楚。
+    const button = event.target.closest('button[data-lib-del]');
+    if (!button || button.disabled) return;
+    const e = lib.find(x => x.id === button.dataset.libDel);
+    if (!e) return;
+    const keeps = [e.vocab && `${e.vocab} 個收藏單字`, e.marks && `${e.marks} 個標記句子`].filter(Boolean);
+    if (!confirm(`確定要刪除「${e.title}」嗎？\n\n`
+        + `音檔、逐字稿、翻譯和收聽進度都會刪掉，而且救不回來。\n`
+        + (keeps.length ? `${keeps.join('、')}會留在複習本裡。\n` : '')
+        + `之後可以到頻道重新擷取這一集。`)) return;
+    button.disabled = true;
+    try {
+      const r = await fetch('/api/episode/' + encodeURIComponent(e.id), {method: 'DELETE'});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || '刪除失敗');
+      lib = lib.filter(x => x.id !== e.id);
+      paint();
+    } catch (err) {
+      button.disabled = false;
+      alert(err.message || '刪除失敗，請稍後再試。');
+    }
+  };
+  // 補洞要重跑模型，一個洞要幾秒到幾十秒，所以按下去就原地顯示進度，跑完重讀清單。
+  async function fillGaps(button) {
+    const eid = button.dataset.fillGaps;
+    button.disabled = true;
+    const say = text => { button.textContent = text; };
+    say('補字中…');
+    try {
+      const started = await (await fetch('/api/gaps/' + encodeURIComponent(eid), {method: 'POST'})).json();
+      if (started.error) throw new Error(started.error);
+      while (true) {
+        await new Promise(r => setTimeout(r, 1500));
+        const s = (await getJSON('/api/status?id=gap-' + encodeURIComponent(eid)))['gap-' + eid] || {};
+        if (s.state === 'error') throw new Error(s.msg || '補字失敗');
+        if (s.state === 'done') { say(s.message || '補好了'); break; }
+        say(s.state === 'queued' ? '排隊中…' : `補字中 ${Math.round((s.progress || 0) * 100)}%`);
+      }
+    } catch (err) {
+      button.disabled = false;
+      say('補回來');
+      alert(err.message || '補字失敗，請稍後再試。');
+      return;
+    }
+    await load();   // 洞補完了，重讀一次清單把標記更新掉
+  }
+  async function load() {
+    const id = ++loadId;
+    try {
+      const data = await getJSON('/api/library');
+      if (my !== route || id !== loadId) return;
+      lib = data;
+      for (const e of lib) {   // 舊版把進度存在瀏覽器：搬進資料庫
+        e.done = true;
+        const lp = +localStorage['pos-' + e.id] || 0;
+        if (!e.listened && !e.pos && lp > 5) { e.pos = lp; fetch('/api/progress/' + e.id, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pos:lp})}); }
+      }
+      const shows = [...new Set(lib.map(e => e.show))].sort((a, b) => a.localeCompare(b));
+      $('showf').innerHTML = opts([['','全部節目'], ...shows.map(s => [s, s])], pref('showLib', ''));
+      $('sort').onchange = $('showf').onchange = paint; $('q').oninput = paint;
+      paint();
+    } catch {
+      if (my !== route || id !== loadId) return;
+      $('list').innerHTML = '<div class="empty">無法讀取可播放集數。<button>重新載入</button></div>';
+      $('list').querySelector('button').onclick = load;
+    }
+  }
+  await CaptureQueue.refresh();
+  if (my !== route) return;
+  CaptureQueue.onComplete = load;
+  await load();
+}
+
+// ---------- 頁面：複習本（單字、標記的句子；片段直接在這裡播）
+const fmtT = t => { t = Math.floor(t); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), x = t%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0'); };
+const hl = (sen, w) => esc(sen).replace(new RegExp('(^|[^\\p{L}])(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}])', 'iu'), (m, p, x) => p + '<mark>' + x + '</mark>');
+const player = new Audio(); let clipEnd = 0, playQueue = [], playingId = null;
+player.addEventListener('timeupdate', () => { if (clipEnd && player.currentTime >= clipEnd) { player.pause(); clipDone(); } });
+player.addEventListener('ended', () => clipDone());
+function setPlaying(id) {
+  document.querySelectorAll('.rv.playing').forEach(x => { x.classList.remove('playing'); x.querySelector('.play').textContent = '▶'; });
+  playingId = id;
+  const el = id && document.querySelector(`.rv[data-id="${CSS.escape(id)}"]`);
+  if (el) { el.classList.add('playing'); el.querySelector('.play').textContent = '❚❚'; el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+}
+function playClip(it, ep) {
+  if (!it.clip || !ep) return;
+  const src = new URL(ep.audio, location.href).href;
+  if (player.src !== src) player.src = src;
+  clipEnd = it.clip[1];
+  player.onloadedmetadata = null;
+  const go = () => {
+    player.onloadedmetadata = null;
+    player.currentTime = it.clip[0];
+    player.play().catch(() => { if ($('feedback')) $('feedback').textContent='播放失敗，請再試一次。'; });
+  };
+  if (player.readyState >= 1) go(); else player.onloadedmetadata = go;
+  setPlaying(it.id);
+}
+function clipDone() {
+  clipEnd = 0;
+  if (playQueue.length) { const [it, ep] = playQueue.shift(); setTimeout(() => playClip(it, ep), 700); }
+  else { setPlaying(null); const b = $('playall'); if (b) b.textContent = '▶ 全部播放'; }
+}
+function stopAll() { player.onloadedmetadata = null; playQueue = []; clipEnd = 0; player.pause(); setPlaying(null); const b = $('playall'); if (b) b.textContent = '▶ 全部播放'; }
+
+// 唸出單字／例句：用瀏覽器內建的英文語音（Windows 本機語音，不用連網）
+let voice = null;
+const pickVoice = () => {
+  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
+  voice = vs.find(v => /en[-_]US/i.test(v.lang) && /natural|online/i.test(v.name)) || vs.find(v => /en[-_]US/i.test(v.lang)) || vs[0] || null;
+};
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const ttsAudio = new Audio();
+function say(text, btn) {
+  if (!voice) {   // 瀏覽器沒有英文語音（例如內嵌瀏覽器）：改播 app 產生的發音檔
+    ttsAudio.pause(); ttsAudio.src = '/api/tts?q=' + encodeURIComponent(text); ttsAudio.playbackRate = text.includes(' ') ? 1 : 0.9;
+    btn?.classList.add('on'); ttsAudio.onended = ttsAudio.onerror = () => btn?.classList.remove('on');
+    ttsAudio.play().catch(() => btn?.classList.remove('on')); return;
+  }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = text.includes(' ') ? 0.95 : 0.85;
+  btn?.classList.add('on'); u.onend = u.onerror = () => btn?.classList.remove('on');
+  speechSynthesis.speak(u);
+}
+
+async function viewReview(my) {
+  stopAll();
+  const kind = pref('rvKind', 'words');
+  $('view').innerHTML = `<div class="bar">
+      <a class="daily-link" href="#daily">每日複習</a>
+      <button id="k-words" class="${kind === 'words' ? 'on' : ''}">單字</button>
+      <button id="k-marks" class="${kind === 'marks' ? 'on' : ''}">標記的句子</button>
+      <span class="sp"></span>
+      <label><input type="checkbox" id="hide"${pref('rvHide', '') ? ' checked' : ''}> 遮住中文（點一下看答案）</label>
+    </div>
+    <div class="bar">
+      <select id="sort">${opts([['new','最近收藏'],['old','最早收藏'],['ep','依集數分組'],['az','字母順序']], pref('rvSort', 'new'))}</select>
+      <select id="epf" style="max-width:240px"><option value="">全部集數</option></select>
+      <input id="q" placeholder="搜尋…" style="flex:1;min-width:120px">
+      <button id="playall">▶ 全部播放</button><button id="csv">匯出 CSV</button>
+    </div><div id="sum" class="meta"></div><div id="list"><div class="empty">讀取中…</div></div>`;
+  const d = await getJSON('/api/review');
+  if (my !== route) return;
+  const E = d.episodes;
+  const epIds = [...new Set([...d.vocab, ...d.marks].map(x => x.ep))].filter(x => E[x]);
+  $('epf').innerHTML += opts(epIds.map(x => [x, E[x].title.length > 50 ? E[x].title.slice(0, 50) + '…' : E[x].title]), pref('rvEp', ''));
+  let shown = [];
+  const item = (x, k) => {
+    const ep = E[x.ep], label = `${esc((ep && ep.title) || x.title)} · ${fmtT(x.t)}`;
+    // 集數刪掉以後單字還留著，連過去只會是 404，所以就不連了。
+    const link = ep ? `<a href="/ep/${esc(x.ep)}?t=${x.t}">${label}</a>` : `<span title="這一集已經刪除">${label}</span>`;
+    const play = `<button class="play" title="播放原音片段"${x.clip ? '' : ' disabled'}>▶</button>`;
+    const del = `<span class="delbox"><button class="del" title="刪除">×</button></span>`;
+    if (k === 'marks') return `<div class="rv" data-id="${esc(x.id)}">${play}<div class="body">
+        <div class="en">${esc(x.text)}</div>${x.zh ? `<div class="z hid">${esc(x.zh)}</div>` : ''}
+        <div class="m">${link} · ${new Date(x.added).toLocaleDateString('zh-TW')}</div></div>${del}</div>`;
+    const df = x.def || {};
+    return `<div class="rv" data-id="${esc(x.id)}">${play}<div class="body">
+      <div class="w">${esc(x.word)}${x.kk ? `<span class="kk">${esc(x.kk)}</span>` : ''}<button class="say" data-say="${esc(x.word)}" title="唸出這個字">🔊</button>${df.pos ? `<i>${esc(df.pos)}</i>` : ''}</div>
+      ${df.en ? `<div class="d">${esc(df.en)}</div>` : ''}${df.zh ? `<div class="z hid">${esc(df.zh)}</div>` : (x.def ? '' : '<div class="z">查詢解釋中…</div>')}
+      <div class="lbl">原句</div><div class="src">${hl(x.sentence, x.word)}</div>
+      ${df.ex?.length ? `<div class="lbl">例句</div><div class="ex">${df.ex.map(e => `<div>${hl(e.en, x.word)}<button class="say sm" data-say="${esc(e.en)}" title="唸出這句">🔊</button></div><div class="exz hid">${esc(e.zh)}</div>`).join('')}</div>`
+        : (['codex', 'claude'].includes(df.engine) || !x.def ? '' : '<div class="lbl">例句產生中…</div>')}
+      <div class="m">${link} · <a href="https://dictionary.cambridge.org/dictionary/english-chinese-traditional/${encodeURIComponent(x.word.toLowerCase().replace(/\s+/g, '-'))}" target="_blank" rel="noopener">查字典 ↗</a></div>
+      </div>${del}</div>`;
+  };
+  const paint = () => {
+    const k = pref('rvKind', 'words'), how = $('sort').value, q = $('q').value.trim().toLowerCase(), epf = $('epf').value;
+    localStorage.rvSort = how; localStorage.rvEp = epf;
+    $('view').classList.toggle('hide', $('hide').checked);
+    let list = (k === 'marks' ? d.marks : d.vocab).filter(x => (!epf || x.ep === epf) &&
+      (!q || JSON.stringify([x.word, x.sentence, x.text, x.zh, x.def]).toLowerCase().includes(q)));
+    list.sort(how === 'old' ? (a, b) => a.added.localeCompare(b.added)
+      : how === 'az' && k === 'words' ? (a, b) => a.word.localeCompare(b.word, 'en', {sensitivity: 'base'})
+      : how === 'ep' ? (a, b) => (E[b.ep]?.title ? 0 : 0) || a.ep.localeCompare(b.ep) || a.t - b.t
+      : (a, b) => b.added.localeCompare(a.added));
+    shown = list;
+    $('sum').textContent = k === 'marks' ? `${list.length} 段標記` : `${list.length} 筆單字 · 按 ▶ 直接聽原句，不用進到那集`;
+    let html = '', last = null;
+    for (const x of list) {
+      if (how === 'ep' && x.ep !== last) { last = x.ep; const ep = E[x.ep] || {};
+        html += `<div class="grp"><img src="${esc(ep.art)}" alt="" onerror="this.remove()">${esc(ep.title || x.title)}</div>`; }
+      html += item(x, k);
+    }
+    $('list').innerHTML = html || `<div class="empty">${q || epf ? '沒有符合的項目。' : k === 'marks' ? '還沒有標記任何句子。到跟讀頁點段落右邊的圈圈就會加進來。' : '還沒有收藏任何單字。到跟讀頁點一下單字就會加進來。'}</div>`;
+    if (playingId) setPlaying(playingId);
+  };
+  const setKind = k => { localStorage.rvKind = k; stopAll(); $('k-words').classList.toggle('on', k === 'words'); $('k-marks').classList.toggle('on', k === 'marks'); paint(); };
+  $('k-words').onclick = () => setKind('words'); $('k-marks').onclick = () => setKind('marks');
+  $('sort').onchange = $('epf').onchange = paint; $('q').oninput = paint;
+  $('hide').onchange = () => { localStorage.rvHide = $('hide').checked ? '1' : ''; paint(); };
+  $('playall').onclick = () => {
+    if (playQueue.length || playingId) return stopAll();
+    playQueue = shown.filter(x => x.clip && E[x.ep]).map(x => [x, E[x.ep]]);
+    if (!playQueue.length) return;
+    $('playall').textContent = '■ 停止';
+    const [it, ep] = playQueue.shift(); playClip(it, ep);
+  };
+  $('csv').onclick = () => {
+    const cell = s => '"' + String(s ?? '').replace(/"/g, '""') + '"', k = pref('rvKind', 'words');
+    const rows = k === 'marks'
+      ? [['english', 'chinese', 'episode', 'time', 'added'], ...shown.map(m => [m.text, m.zh, m.title, fmtT(m.t), m.added.slice(0, 10)])]
+      : [['word', 'part of speech', 'english', 'chinese', 'sentence', 'example 1', 'example 2', 'episode', 'time', 'added'],
+         ...shown.map(v => [v.word, v.def?.pos, v.def?.en, v.def?.zh, v.sentence, v.def?.ex?.[0]?.en, v.def?.ex?.[1]?.en, v.title, fmtT(v.t), v.added.slice(0, 10)])];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n')], {type: 'text/csv'}));
+    a.download = (k === 'marks' ? 'marks' : 'vocab') + '.csv'; a.click();
+  };
+  $('list').onclick = async ev => {
+    const row = ev.target.closest('.rv'); if (!row) return;
+    const id = row.dataset.id, k = pref('rvKind', 'words'), arr = k === 'marks' ? d.marks : d.vocab, x = arr.find(y => y.id === id);
+    const sb = ev.target.closest('.say');
+    if (sb) { say(sb.dataset.say, sb); return; }
+    if (ev.target.closest('.hid')) { ev.target.closest('.hid').classList.toggle('show'); return; }
+    if (ev.target.closest('.play')) { if (playingId === id) return stopAll(); playQueue = []; playClip(x, E[x.ep]); return; }
+    const box = row.querySelector('.delbox');
+    if (ev.target.closest('.del')) {   // × 原地換成「確定／取消」
+      box.innerHTML = '<button class="yes">確定刪除</button><button class="no">取消</button>'; return;
+    }
+    if (ev.target.closest('.no')) { box.innerHTML = '<button class="del" title="刪除">×</button>'; return; }
+    if (ev.target.closest('.yes')) {
+      if (playingId === id) stopAll();
+      arr.splice(arr.indexOf(x), 1); paint();
+      await fetch(`/api/${k === 'marks' ? 'marks' : 'vocab'}/` + encodeURIComponent(id), {method: 'DELETE'});
+    }
+  };
+  paint();
+}
+
+// ---------- 頁面：小說（文字章節，點開才用 Kokoro 轉語音）
+async function viewNovels(my) {
+  $('view').innerHTML = '<div class="empty">讀取中…</div>';
+  const books = await getJSON('/api/novels');
+  if (my !== route) return;
+  $('view').innerHTML = !books.length ? '<div class="empty">找不到小說資料夾。</div>'
+    : `<div class="meta" style="margin-bottom:10px">點開章節時才會轉成語音（約一兩分鐘），聽的時候會順便準備下一章。</div><div class="books">` +
+      books.map(b => `<a class="book" href="#novel/${esc(b.book)}"><b>${esc(b.title)}</b><span class="meta">${b.chapters} 章</span></a>`).join('') + '</div>';
+}
+async function viewNovel(my, book) {
+  $('view').innerHTML = '<div class="empty">讀取中…</div>';
+  const d = await getJSON('/api/novel/' + encodeURIComponent(book));
+  if (my !== route) return;
+  const chs = d.chapters, last = [...chs].reverse().find(c => c.pos > 0);
+  const st = c => c.ready ? (c.pos > 5 ? (c.pos >= c.duration - 5 ? '<span class="st ok">✓ 聽完了</span>' : `<span class="st ok">聽到 ${fmtT(c.pos)} / ${fmtT(c.duration)}</span>`)
+                                         : `<span class="st ok">已轉語音 · ${fmtT(c.duration)}</span>`)
+                : c.state === 'running' ? '<span class="st">轉語音中…</span>' : c.state === 'queued' ? '<span class="st">排隊中</span>' : '';
+  $('view').innerHTML = `<div class="bar"><a href="#novels">← 全部小說</a><b style="font-size:22px;margin-left:8px">${esc(d.title)}</b>
+      <span class="meta">${chs.length} 章</span>${last ? `<a class="tag" style="margin-left:auto" href="/novel/${esc(book)}/${last.n}">▶ 繼續聽第 ${last.n} 章</a>` : ''}
+      <input id="q" placeholder="跳到第幾章或搜尋標題…" style="min-width:200px"></div><div class="chs" id="chs"></div>`;
+  const paint = () => {
+    const q = $('q').value.trim().toLowerCase();
+    const list = !q ? chs : /^\d+$/.test(q) ? chs.filter(c => String(c.n).startsWith(q)) : chs.filter(c => c.title.toLowerCase().includes(q));
+    $('chs').innerHTML = list.slice(0, 400).map(c => `<a class="chapter" href="/novel/${esc(book)}/${c.n}"><span class="n">${c.n}</span><span class="t">${esc(c.title)}</span>${st(c)}</a>`).join('')
+      + (list.length > 400 ? `<div class="empty">還有 ${list.length - 400} 章，輸入章號跳過去</div>` : '');
+  };
+  $('q').oninput = paint; paint();
+}
+
+// ---------- 路由
+function render() {
+  const my = ++route, h = location.hash.slice(1) || 'today';
+  const [tab, arg, source] = h.split('/');
+  ChannelData.stop();
+  Episodes.reset();
+  CaptureQueue.onComplete = null;
+  LibraryPlayer.route(tab);
+  const top = ['detective','mission','letters','cloze','order'].includes(tab) ? 'games' : ['daily','listen'].includes(tab) ? 'today' : tab === 'channel' ? 'channels' : tab === 'novel' ? 'novels' : tab;
+  document.querySelectorAll('.tabs a[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === top));
+  if (top !== 'review') stopAll();
+  player.playbackRate = 1;
+  window.scrollTo(0,0);
+  if (['today','games'].includes(top)) {
+    Study.open(my,tab,arg).catch(e=>{
+      if (my===route) $('view').innerHTML='<p class="empty">'+esc(e.message)+'</p><a href="#today">回首頁</a>';
+    });
+    return;
+  }
+  ({ review: () => viewReview(my), channels: () => viewChannels(my,arg==='today'), channel: () => Episodes.channel(my, arg, source), new: () => viewNew(my), library: () => viewLibrary(my), novels: () => viewNovels(my), novel: () => viewNovel(my, arg) }[tab] || (() => viewChannels(my)))();
+}
+window.addEventListener('hashchange', render);
+
+const applyZoom = z => { z = Math.min(1.8, Math.max(0.8, Math.round(z * 10) / 10)); localStorage.zoom = z; document.querySelectorAll('.wrap').forEach(w => w.style.zoom = z); };
+applyZoom(+pref('zoom', 1));
+$('zm').onclick = () => applyZoom(+localStorage.zoom - 0.1);
+$('zp').onclick = () => applyZoom(+localStorage.zoom + 0.1);
+window.addEventListener('storage', e => { if (e.key === 'zoom') applyZoom(+e.newValue || 1); });   // 別的分頁調了也同步
+trackListening(player);
+</script>
+<script src="/study.js"></script>
+<script src="/detective.js"></script>
+<script src="/missions.js"></script>
+<script src="/library.js"></script>
+<script>
+window.addEventListener('transcriptionstart', CaptureQueue.refresh);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) CaptureQueue.refresh(); });
+if (location.hash !== '#library') CaptureQueue.refresh();
+render();
+window.addEventListener('pageshow', e=>{if(e.persisted) render();});
+</script>
+</body>
+</html>

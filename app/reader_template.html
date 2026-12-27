@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  :root { color-scheme: dark; }
+  select option, select optgroup { background:#18181b; color:#e8e8ea; }
+  :root {
+    --bg: #0e0e10; --panel: #18181b; --fg: #e8e8ea; --muted: #8b8b93;
+    --hl-bg: #f5c542; --hl-fg: #111; --past: #77777f; --cur-bg: #2a2614; --border: #2a2a30; --accent: #f5c542;
+    --font-size: 21px;
+  }
+  [data-theme="light"] {
+    --bg: #fafaf7; --panel: #ffffff; --fg: #1b1b1f; --muted: #6b6b73;
+    --hl-bg: #ffd84d; --hl-fg: #111; --past: #9a9aa0; --cur-bg: #fff4c7; --border: #e2e2dc; --accent: #c78f00;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+
+  header {
+    position: sticky; top: 0; z-index: 10; background: var(--panel);
+    border-bottom: 1px solid var(--border); padding: 12px 20px;
+  }
+  .top { max-width: calc(900px * var(--z, 1)); margin: 0 auto; }
+  h1 { font-size: calc(19px * var(--z, 1)); margin: 0 0 8px; font-weight: 600; }
+  h1 small { color: var(--muted); font-weight: 400; }
+  audio { width: 100%; height: 40px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; font-size: calc(16px * var(--z, 1)); color: var(--muted); }
+  .controls button, .controls select {
+    background: transparent; color: var(--fg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer;
+  }
+  .controls button:hover { border-color: var(--accent); }
+  .controls button.on { border-color: var(--accent); color: var(--accent); }
+  #captions::before {
+    content: ""; display: inline-block; width: 1.55em; height: .9em; margin-right: .35em; vertical-align: -.05em;
+    border-radius: 1em; background: radial-gradient(circle at .45em center, var(--panel) .29em, transparent .33em) var(--muted);
+  }
+  #captions.on::before { background: radial-gradient(circle at 1.1em center, var(--panel) .29em, transparent .33em) var(--accent); }
+  #captionStatus:not(:empty) { margin-top: 6px; color: var(--accent); overflow-wrap: anywhere; }
+  @media (min-width: 761px) {
+    body.listen .controls { font-size: calc(15px * var(--z, 1)); }
+    body.listen .controls .grp > * { padding-inline: 6px; }
+  }
+  .controls .sep { flex: 1; }
+  .controls .grp { display: flex; gap: 0; }
+  .controls .grp > * { border-radius: 0; margin-left: -1px; }
+  .controls .grp > :first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+  .controls .grp > :last-child { border-radius: 0 6px 6px 0; }
+  .controls .grp > :hover, .controls .grp > .on { position: relative; z-index: 1; }
+  .controls .vt { border-color: var(--accent); color: var(--accent); }
+  .controls #helpbtn { min-width: 2.2em; }
+  .controls #helpbtn.on { border-color: var(--accent); color: var(--accent); }
+  #locate { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 15; background: var(--accent); color: #111;
+    border: 0; border-radius: 999px; padding: 10px 20px; font: inherit; font-size: calc(17px * var(--z, 1)); font-weight: 600; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+  #locate:hover { filter: brightness(1.08); }
+  .help { margin-top: 8px; font-size: calc(15px * var(--z, 1)); color: var(--muted); line-height: 1.9; }
+
+  .layout { max-width: calc(900px * var(--z, 1)); margin: 0 auto; padding: 24px 20px 50vh; }
+  nav.chapters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; }
+  nav.chapters button {
+    background: var(--panel); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 12px; font-size: calc(16px * var(--z, 1)); cursor: pointer;
+  }
+  nav.chapters button.active { border-color: var(--accent); color: var(--accent); }
+  nav.chapters .t { color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+
+  h2.chapter { font-size: calc(18px * var(--z, 1)); color: var(--accent); margin: 36px 0 12px; font-weight: 600; letter-spacing: .02em; }
+  p.para { font-size: calc(var(--font-size) * var(--z, 1)); line-height: 1.75; margin: 0 0 1.1em; position: relative; }
+  p.para .ts {
+    position: absolute; left: -50px; top: .35em; font-size: calc(14px * var(--z, 1)); color: var(--muted);
+    cursor: pointer; font-variant-numeric: tabular-nums; width: 52px; text-align: right;
+  }
+  @media (max-width: 1050px) { p.para .ts { position: static; display: block; text-align: left; width: auto; margin-bottom: 2px; } }
+  .w { cursor: pointer; border-radius: 3px; transition: background .08s; }
+  .w:hover { text-decoration: underline; text-decoration-color: var(--muted); }
+  /* 正在念到的那個字。寫在 .w.flash 前面，跳到某個字的閃動才蓋得過它 */
+  .w.now { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  p.para { padding: 10px 14px; margin-left: -14px; margin-right: -14px; border-radius: 8px;
+           border-left: 3px solid transparent; transition: background .2s, color .2s; }
+  p.para { scroll-margin-top: 150px; }
+  p.para.past { color: var(--past); }
+  /* 小說閱讀模式：同一頁，不放語音 */
+  body.read #audio, body.read .grp[title="播放"], body.read .grp[title="練習"], body.read p.para .ts, body.read #locate { display: none !important; }
+  body.read p.para.cur, body.read p.para.past { background: none; border-left-color: transparent; color: var(--fg); }
+  h1 button.chnav { background: none; cursor: pointer; font-family: inherit; line-height: inherit; }
+  h1 button.chnav:disabled { opacity: .6; cursor: default; }
+  h1 .ttsst { font-size: calc(14px * var(--z, 1)); font-weight: 400; color: var(--muted); margin-left: 6px; vertical-align: middle; }
+  h1 .chnav { font-size: calc(15px * var(--z, 1)); font-weight: 400; color: var(--accent); text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; margin-left: 6px; white-space: nowrap; vertical-align: middle; }
+  p.para.cur { background: var(--cur-bg); border-left-color: var(--accent); color: var(--fg); }
+  .loading { color: var(--muted); }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .head h1 { margin: 0; }
+  .head img.art { width: 44px; height: 44px; border-radius: 6px; flex: none; }
+  h1 a.home { color: var(--muted); text-decoration: none; font-weight: 400; margin-right: 6px; }
+  h1 a.home:hover { color: var(--accent); }
+  /* ---- 中英對照 ---- */
+  .zh { display: block; font-size: calc(var(--font-size) * var(--z, 1) * .78); line-height: 1.7; color: var(--muted); margin-top: 6px; letter-spacing: .02em; }
+  p.para.cur .zh { color: var(--fg); opacity: .8; }
+  body:not(.bilingual) .zh { display: none; }
+  .controls #zhbtn.busy { color: var(--muted); border-style: dashed; }
+  .zhnote { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; margin-left: 6px; font-size: calc(14px * var(--z, 1)); font-weight: 400;
+    color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 10px; white-space: nowrap; }
+  .zhnote[hidden] { display: none; }
+  .zhnote.weak { color: #ffb366; border-color: #ffb36688; }
+  .zhnote .retr { background: transparent; color: var(--accent); border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+  /* ---- 單句循環 ---- */
+  p.para.looping { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  /* ---- 句子打勾 ---- */
+  p.para { padding-right: 48px; }
+  .mk { position: absolute; right: 12px; top: 12px; width: 24px; height: 24px; border-radius: 50%;
+        border: 2px solid var(--border); background: transparent; cursor: pointer; padding: 0;
+        color: transparent; font-size: calc(17px * var(--z, 1)); line-height: 20px; text-align: center; transition: all .15s; }
+  .mk:hover { border-color: var(--accent); color: var(--accent); }
+  .mk::after { content: '✓'; }
+  p.para.marked .mk { background: var(--accent); border-color: var(--accent); color: var(--hl-fg); }
+  p.para.marked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+  /* ---- 單字本 ---- */
+  .w.saved { color: var(--accent); text-decoration: underline dotted var(--accent); text-underline-offset: 4px; }
+  .w.flash { background: var(--accent); color: var(--hl-fg); }
+  .w.saved.phrase { text-decoration-style: solid; }
+  #phrasebtn { position: absolute; z-index: 30; background: var(--accent); color: var(--hl-fg); border: 0; border-radius: 6px;
+               padding: 6px 12px; font: inherit; font-size: calc(16px * var(--z, 1)); font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+  #phrasebtn[hidden] { display: none; }
+  aside#vocab {
+    position: fixed; top: 0; right: 0; bottom: 0; width: calc(340px * var(--z, 1)); z-index: 20;
+    background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; font-size: calc(17px * var(--z, 1));
+  }
+  aside#vocab .vh { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+  aside#vocab .vh b { font-size: calc(18px * var(--z, 1)); }
+  aside#vocab .vh .tabs { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+  aside#vocab .tabs button { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: calc(14px * var(--z, 1)); cursor: pointer; }
+  aside#vocab .tabs button.on { color: var(--accent); border-color: var(--accent); }
+  aside#vocab .tabs a { margin-left: auto; color: var(--muted); font-size: calc(14px * var(--z, 1)); text-decoration: none; }
+  aside#vocab .tabs a:hover { color: var(--accent); }
+  aside#vocab .close { display: none; float: right; background: none; border: 0; color: var(--muted); font-size: calc(24px * var(--z, 1)); cursor: pointer; line-height: 1; }
+  #vlist { overflow-y: auto; flex: 1; padding: 8px 10px 40px; }
+  .vi { padding: 10px 8px; border-bottom: 1px solid var(--border); border-radius: 6px; }
+  .vi:hover { background: var(--bg); }
+  .vi .vw { display: flex; align-items: baseline; gap: 8px; }
+  .vi .vw b { font-size: calc(20px * var(--z, 1)); color: var(--accent); }
+  .vi .vw a { font-size: calc(14px * var(--z, 1)); color: var(--muted); text-decoration: none; }
+  .vi .vw a:hover { color: var(--accent); }
+  .vi .vw .del { margin-left: auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: calc(19px * var(--z, 1)); }
+  .vi .vw .kk { font-size: calc(15px * var(--z, 1)); color: var(--muted); }
+  .vi .vw .say { background: none; border: 0; cursor: pointer; font-size: calc(18px * var(--z, 1)); padding: 0 2px; opacity: .75; }
+  .vi .vw .say:hover, .vi .vw .say.on { opacity: 1; }
+  .vi .vw .del:hover { color: #ff6b6b; }
+  .vi .vw .delbox { margin-left: auto; display: flex; gap: 6px; }
+  .vi .vw .delbox .yes, .vi .vw .delbox .no { border-radius: 6px; padding: 3px 10px; font: inherit; font-size: calc(15px * var(--z, 1)); cursor: pointer; white-space: nowrap; }
+  .vi .vw .delbox .yes { background: #ff6b6b; color: #fff; border: 1px solid #ff6b6b; font-weight: 600; }
+  .vi .vw .delbox .no { background: transparent; color: var(--fg); border: 1px solid #55555d; }
+  .vi .vd { margin-top: 4px; line-height: 1.45; font-size: calc(17px * var(--z, 1)); }
+  .vi .vd .pos { color: var(--muted); font-style: italic; margin-right: 6px; font-size: calc(14px * var(--z, 1)); }
+  .vi .vz { color: var(--muted); font-size: calc(16px * var(--z, 1)); margin-top: 2px; }
+  .vi .vpending { color: var(--muted); font-size: calc(14px * var(--z, 1)); margin-top: 4px; font-style: italic; }
+  .vi .stog { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: calc(14px * var(--z, 1)); padding: 4px 0 0; }
+  .vi .stog:hover { color: var(--accent); }
+  .vi:not(.open) .vs, .vi:not(.open) .vm.when { display: none; }
+  .vi .vs { color: var(--fg); opacity: .85; line-height: 1.5; margin-top: 4px; cursor: pointer; }
+  .vi .vs mark { background: none; color: var(--accent); font-weight: 600; }
+  .vi .vm { color: var(--muted); font-size: calc(14px * var(--z, 1)); margin-top: 4px; }
+  .vempty { color: var(--muted); padding: 16px 8px; line-height: 1.6; }
+  #vtoggle { display: none; }
+  /* 寬螢幕：標題列橫跨整個寬度，複習本從標題列下方開始；標題列內容和逐字稿對齊同一欄 */
+  @media (min-width: 1240px) {
+    :root { --sw: calc(340px * var(--z, 1)); --cw: calc(900px * var(--z, 1)); --gap: max(0px, (100vw - var(--sw) - var(--cw)) / 2); }
+    aside#vocab { top: var(--hh, 0px); }
+    main.layout { margin: 0 calc(var(--sw) + var(--gap)) 0 var(--gap); }
+    header .top { margin: 0 0 0 var(--gap); max-width: var(--cw); padding: 0 20px; box-sizing: border-box; }
+    header { padding-left: 0; padding-right: 0; }
+    #locate { left: calc(var(--gap) + var(--cw) / 2); }
+  }
+  @media (max-width: 1239px) {
+    aside#vocab { transform: translateX(100%); transition: transform .2s; box-shadow: -8px 0 24px rgba(0,0,0,.4); }
+    aside#vocab.open { transform: none; }
+    aside#vocab .close { display: block; }
+    #vtoggle { display: inline-block; }
+  }
+  kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: calc(13px * var(--z, 1)); }
+</style>
+<link rel="stylesheet" href="/study.css">
+<script src="/grammar.js"></script>
+<link rel="stylesheet" href="/episodes.css">
+<script src="/episodes.js"></script>
+<script src="/captions.js"></script>
+</head>
+<body class="{{MODE}}">
+<header>
+  <div class="top">
+    <div class="head"><img class="art" src="{{ART}}" alt="" onerror="this.remove()"><h1><a href="{{HOME}}" class="home">← 首頁</a> {{TITLE}} <small>· {{SHOW}}</small>{{NAV}} <span class="zhnote" id="zhnote" hidden></span></h1></div>
+    <audio id="audio" controls preload="metadata" src="{{AUDIO}}"></audio>
+    <div class="controls">
+      <div class="grp" title="播放">
+        <button id="back" title="倒退 5 秒（←）">⟲ 5s</button>
+        <button id="fwd" title="快轉 5 秒（→）">5s ⟳</button>
+        <select id="rate" title="播放速度">
+          <option value="0.75">0.75×</option><option value="0.85">0.85×</option><option value="1" selected>1×</option>
+          <option value="1.1">1.1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+        </select>
+        <button id="captions" type="button" aria-pressed="false" title="在浮窗播放、暫停、快轉或倒退 30 秒，拖曳時間軸可跳到指定位置。按住字幕可拖曳，↙ 回到左下角。" hidden>桌面字幕</button>
+      </div>
+      <div class="grp" title="練習">
+        <button id="loop" title="重複播放目前這段（R）">🔁 單句循環</button>
+        <button id="autopause" title="每段播完自動暫停，按空白鍵繼續（P）">⏸ 每段暫停</button>
+        <button id="practice">聽力填空</button>
+        <button id="follow" class="on" title="自動捲動到目前句子">自動捲動</button>
+      </div>
+      <span class="sep"></span>
+      <div class="grp" title="顯示">
+        <button id="zhbtn" title="顯示繁體中文翻譯">中英對照</button>
+        <button id="smaller" title="整個網站的字小一點">A−</button>
+        <button id="bigger" title="整個網站的字大一點">A+</button>
+        <button id="theme" title="切換淺色">☀</button>
+        <button id="helpbtn" title="快捷鍵與操作說明">?</button>
+      </div>
+      <button id="vtoggle" class="vt" title="開關右側複習本">📒 <span id="vcount2">0</span></button>
+    </div>
+    <div id="captionStatus" role="status"></div>
+    <div class="help" id="help" hidden>
+      <kbd>Space</kbd> 播放／暫停 · <kbd>R</kbd> 單句循環 · <kbd>P</kbd> 每段暫停 · <kbd>←</kbd><kbd>→</kbd> 倒退／快轉 5 秒 · <kbd>L</kbd> 回到目前播放位置<br>
+      點單字收藏（再點一次取消） · 拖曳選取多個字收藏片語 · 按段落下方「AI 文法」解析句型 · 點段落右側圈圈標記句子 · <kbd>Shift</kbd>+點單字或點時間，從該處播放
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <nav class="chapters" id="chapters"></nav>
+  <div id="text"><p class="loading">載入逐字稿中…</p></div>
+</main>
+
+<button id="phrasebtn" hidden>＋ 收藏片語</button>
+<button id="locate" hidden title="捲回正在播放的地方（L）">◎ 回到目前播放位置</button>
+
+<aside id="vocab">
+  <div class="vh">
+    <button class="close" id="vclose">×</button>
+    <b>本集複習本</b>
+    <div class="tabs">
+      <button id="kind-words" class="on">單字 <span id="vcount">0</span></button>
+      <button id="kind-marks">句子 <span id="mcount">0</span></button>
+      <a href="/#review" target="_blank" title="所有集數的收藏">全部收藏 ↗</a>
+    </div>
+  </div>
+  <div id="vlist"></div>
+</aside>
+
+<script>
+window.TRANSCRIPT = {{DATA}};
+</script>
+<script>
+(() => {
+  const CHAPTERS = {{CHAPTERS}};
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const $ = id => document.getElementById(id);
+  const audio = document.getElementById('audio');
+  Episodes.reader();
+  const homeLink=document.querySelector('.head a.home');
+  if (homeLink.hash.startsWith('#channel/')) homeLink.textContent='← 回頻道';
+  trackListening(audio);
+  $('practice').onclick = () => { audio.pause(); location.href='/#listen/{{KEY}}'; };
+  const textEl = document.getElementById('text');
+  const chapEl = document.getElementById('chapters');
+  const fmt = t => { t = Math.floor(t); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+    return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0'); };
+
+  // ---- build DOM ----
+  const segs = (window.TRANSCRIPT && window.TRANSCRIPT.segments) || [];
+  if (!segs.length) { textEl.innerHTML = '<p class="loading">找不到 transcript.js</p>'; return; }
+
+  const starts = [], ends = [], spans = [], paras = [], paraOf = [];
+  const frag = document.createDocumentFragment();
+  let ci = 0, para = null, paraWords = 0, lastEnd = 0, breakNext = false;
+  const chapHeads = [];
+  const BOOK = segs.some(s => s.p);   // 小說：照原文分段，不用停頓猜段落
+
+  const newPara = (t) => {
+    if (para && paraWords === 0) {   // 上一段還沒有字：沿用它，只更新時間
+      const ts = para.querySelector('.ts'); ts.textContent = fmt(t); ts.dataset.t = t; return;
+    }
+    para = document.createElement('p'); para.className = 'para';
+    const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = fmt(t); ts.dataset.t = t;
+    const mk = document.createElement('button'); mk.className = 'mk'; mk.title = '標記這段，之後回顧';
+    para.append(ts, mk); frag.appendChild(para); paras.push(para); paraWords = 0;
+  };
+
+  for (const seg of segs) {
+    // chapter heading
+    while (ci < CHAPTERS.length && seg.start >= CHAPTERS[ci][0] - 0.5) {
+      const h = document.createElement('h2'); h.className = 'chapter';
+      h.textContent = fmt(CHAPTERS[ci][0]) + '  ' + CHAPTERS[ci][1];
+      frag.appendChild(h); chapHeads.push(h); para = null; breakNext = false; ci++;
+    }
+    // paragraph break: pause between segments, or after a sentence once the paragraph is long enough
+    if (!para || (BOOK ? seg.p : seg.start - lastEnd > 0.9)) newPara(seg.start);
+    for (const w of seg.words) {
+      if (breakNext) { newPara(w.s); breakNext = false; }
+      const s = document.createElement('span'); s.className = 'w';
+      s.textContent = w.w; s.dataset.i = spans.length;
+      para.appendChild(s);
+      starts.push(w.s); ends.push(w.e); spans.push(s); paraOf.push(paras.length - 1); paraWords++;
+      const tail = w.w.trim();
+      if (!BOOK && ((paraWords >= 22 && /[.?!]["')]?$/.test(tail)) || (paraWords >= 45 && /[,;:]$/.test(tail)) || paraWords >= 60)) breakNext = true;
+    }
+    lastEnd = seg.end;
+  }
+  textEl.innerHTML = ''; textEl.appendChild(frag);
+  const topPara = () => { const hh = document.querySelector('header').getBoundingClientRect().bottom;
+    return Math.max(0, paras.findIndex(p => p.getBoundingClientRect().bottom > hh + 10)); };
+  { const tl = document.getElementById('tolisten');   // 閱讀模式：切到跟讀模式／按了才轉語音
+    if (tl && tl.tagName === 'A') tl.onclick = () => { const i = topPara(); tl.href = tl.pathname + (i ? '#p' + i : ''); };
+    if (tl && tl.tagName === 'BUTTON') {
+      const st = document.getElementById('ttsst');
+      const poll = async () => {
+        let s = {}; try { s = (await (await fetch('/api/status?id=' + '{{KEY}}')).json())['{{KEY}}'] || {}; } catch (e) {}
+        if (s.state === 'done') { st.textContent = ''; tl.textContent = '🎧 跟讀模式'; tl.disabled = false;
+          tl.onclick = () => { const i = topPara(); location.href = '/ep/' + '{{KEY}}' + (i ? '#p' + i : ''); }; return; }
+        if (s.state === 'error') { st.textContent = '轉語音失敗：' + (s.msg || ''); tl.disabled = false; return; }
+        if (s.state === 'queued' || s.state === 'running') {
+          tl.disabled = true; st.textContent = s.state === 'queued' ? '排隊中…' : '轉語音中 ' + Math.round((s.progress || 0) * 100) + '%';
+          setTimeout(poll, 1500);
+        }
+      };
+      tl.onclick = async () => {
+        tl.disabled = true;
+        const r = await (await fetch(`/api/novel/${tl.dataset.book}/${tl.dataset.n}/tts`, {method: 'POST'})).json();
+        if (r.error) { st.textContent = r.error; tl.disabled = false; return; }
+        poll();
+      };
+      poll();   // 之前就按過、還在轉：接著顯示進度
+    }
+  }
+  { const tr = document.getElementById('toread');   // 小說：切到閱讀模式，停在目前看到的段落
+    if (tr) tr.onclick = () => { const i = topPara(); tr.href = tr.pathname + (i ? '#p' + i : ''); }; }
+  { const m = location.hash.match(/^#p(\d+)$/);   // 從小說文字頁切過來：停在剛才讀到的段落
+    if (m && paras[+m[1]]) requestAnimationFrame(() => paras[+m[1]].scrollIntoView({block: 'start'})); }
+
+  CHAPTERS.forEach(([t, name], i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<span class="t">${fmt(t)}</span>`; b.append(name);
+    b.onclick = () => { seek(t); chapHeads[i] && chapHeads[i].scrollIntoView({behavior:'smooth', block:'start'}); };
+    chapEl.appendChild(b);
+  });
+
+  // ---- sync ----
+  function seek(t) { audio.currentTime = Math.max(0, t); onJump(); if (audio.paused) audio.play(); }
+  textEl.addEventListener('click', e => {
+    const w = e.target.closest('.w');
+    if (w) return e.shiftKey ? seek(starts[+w.dataset.i] + 0.01) : toggleWord(+w.dataset.i);
+    const mk = e.target.closest('.mk'); if (mk) return toggleMark(mk.closest('p.para'));
+    const ts = e.target.closest('.ts'); if (ts) seek(+ts.dataset.t);
+  });
+
+  // ---- 中英對照 ----
+  const EPID = '{{KEY}}';
+  let zhLoaded = false, zhBusy = false;
+  const paraText = p => [...p.querySelectorAll('.w')].map(w => w.textContent).join('').trim();
+  for (const p of paras) {
+    const btn = document.createElement('button');
+    btn.className = 'analyze'; btn.textContent = 'AI 文法';
+    btn.title = '使用 Claude 解析英文句子';
+    btn.onclick = () => { audio.pause(); showGrammar(paraText(p)); };
+    p.append(btn);
+  }
+  const paraStart = p => +p.querySelector('.w').dataset.i;
+
+  function applyZh(data) {
+    let missing = 0;
+    paras.forEach(p => {
+      p.querySelector('.zh')?.remove();
+      const z = data.paras[paraStart(p)];
+      if (!z) { missing++; return; }
+      const el = document.createElement('span'); el.className = 'zh'; el.textContent = z; p.appendChild(el);
+    });
+    zhLoaded = true;
+    const NAMES = { codex: 'Codex CLI', claude: 'Claude', qwen: '本機 Qwen4', gemma: '本機 Gemma 4', google: 'Google 翻譯', local: '本機 NLLB（品質較差）' };
+    const eng = data.engine.split('+').map(e => NAMES[e] || e).join('＋');
+    $('zhnote').hidden = !document.body.classList.contains('bilingual'); $('zhnote').textContent = '翻譯：' + eng;
+    $('zhnote').title = '中文翻譯的來源（機器翻譯，僅供參考）';
+    $('zhnote').classList.toggle('weak', !['claude', 'codex'].includes(data.engine));
+    if (!['claude', 'codex'].includes(data.engine)) {   // 備援引擎翻的：可以等 Claude 能用時重翻
+      const b = document.createElement('button'); b.className = 'retr'; b.textContent = '用 Claude 重新翻譯';
+      b.onclick = () => { if (!zhBusy) ensureZh(true); }; $('zhnote').append(b);
+    }
+    return missing;
+  }
+
+  async function ensureZh(force = false) {
+    if ((zhLoaded && !force) || zhBusy) return;
+    const r = force ? {ok: false} : await fetch('/api/zh/' + EPID);
+    if (r.ok) {
+      const missing = applyZh(await r.json());
+      if (missing <= paras.length * 0.1) return;   // 段落切法改過太多，重新翻
+    }
+    zhBusy = true; $('zhbtn').classList.add('busy'); $('zhbtn').textContent = '翻譯中 0%';
+    const body = JSON.stringify({ paras: paras.map(p => [paraStart(p), paraText(p)]) });
+    let job = await (await fetch('/api/translate/' + EPID, {method: 'POST', headers: {'Content-Type': 'application/json'}, body})).json();
+    while (job.state === 'running' || job.state === 'queued') {
+      await new Promise(r => setTimeout(r, 1200));
+      job = (await (await fetch('/api/status?id=zh-' + EPID)).json())['zh-' + EPID] || {};
+      $('zhbtn').textContent = ({claude: 'Claude 翻譯中 ', codex: 'Codex 翻譯中 ', qwen: '本機翻譯中 ', gemma: '本機翻譯中 ', local: '本機翻譯中 '}[job.engine] || '翻譯中 ') + Math.round((job.progress || 0) * 100) + '%';
+    }
+    zhBusy = false; $('zhbtn').classList.remove('busy'); $('zhbtn').textContent = '中英對照';
+    if (job.state !== 'done') { alert('翻譯失敗：' + (job.msg || '未知錯誤')); setZh(false); return; }
+    applyZh(await (await fetch('/api/zh/' + EPID)).json());
+  }
+
+  function setZh(on) {
+    document.body.classList.toggle('bilingual', on);
+    $('zhbtn').classList.toggle('on', on);
+    if (!on) $('zhnote').hidden = true; else if (zhLoaded) $('zhnote').hidden = false;
+    store.set('zh', on ? '1' : '');
+    if (on) ensureZh();
+  }
+  $('zhbtn').onclick = () => { if (!zhBusy) setZh(!document.body.classList.contains('bilingual')); };
+  window.addEventListener('unhandledrejection', e => {
+    if (zhBusy) { zhBusy = false; $('zhbtn').classList.remove('busy'); $('zhbtn').textContent = '中英對照'; alert('翻譯失敗：' + e.reason); }
+  });
+  if (store.get('zh')) setZh(true);
+
+  // ---- 單字本 ----
+  const EP = '{{KEY}}', EP_TITLE = document.title;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const clean = w => w.trim().replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '').replace(/^'+|'+$/g, '');
+  const endsSentence = i => /[.?!]["')]?$/.test(spans[i].textContent.trim());
+  function sentenceOf(i) {
+    let a = i, b = i;
+    while (a > 0 && i - a < 30 && !endsSentence(a - 1)) a--;
+    while (b < spans.length - 1 && b - i < 30 && !endsSentence(b)) b++;
+    return { a, b, text: spans.slice(a, b + 1).map(s => s.textContent).join('').trim() };
+  }
+  let vocab = [], vtab = 'ep';
+  const vkey = wi => EP + '-' + wi;
+
+  async function loadVocab() {
+    try { vocab = await (await fetch('/api/vocab')).json(); } catch (e) { vocab = []; }
+    refreshSaved(); renderVocab();
+  }
+  // 依單字本重新標出本集收藏過的字與片語
+  function refreshSaved() {
+    spans.forEach(s => s.classList.remove('saved', 'phrase'));
+    for (const v of vocab) {
+      if (v.ep !== EP) continue;
+      const end = v.wiEnd ?? v.wi;
+      for (let k = v.wi; k <= end && k < spans.length; k++) { spans[k].classList.add('saved'); if (end > v.wi) spans[k].classList.add('phrase'); }
+    }
+  }
+
+  async function toggleWord(i) {
+    const word = clean(spans[i].textContent); if (!word) return;
+    const existing = vocab.find(v => v.id === vkey(i));
+    if (existing) {
+      vocab = vocab.filter(v => v !== existing); refreshSaved();
+      renderVocab(); fetch('/api/vocab/' + existing.id, {method: 'DELETE'});
+      return;
+    }
+    const sen = sentenceOf(i);
+    const item = { id: vkey(i), word, sentence: sen.text, ep: EP, title: EP_TITLE, t: starts[sen.a], wi: i, added: new Date().toISOString() };
+    vocab.unshift(item); spans[i].classList.add('saved', 'flash'); setTimeout(() => spans[i].classList.remove('flash'), 350);
+    renderVocab();
+    try { await saveVocab(item); }
+    catch (e) { alert('單字沒有存成功，請確認後台還在執行。'); loadVocab(); }
+  }
+
+  // ---- 片語：拖曳選取多個字 ----
+  let selRange = null;
+  function onSelect() {
+    const sel = window.getSelection();
+    const hide = () => { $('phrasebtn').hidden = true; selRange = null; };
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return hide();
+    const wOf = n => (n && (n.nodeType === 1 ? n : n.parentElement))?.closest?.('.w');
+    let a = wOf(sel.anchorNode), b = wOf(sel.focusNode);
+    if (!a || !b || !textEl.contains(a) || !textEl.contains(b)) return hide();
+    let i1 = +a.dataset.i, i2 = +b.dataset.i; if (i1 > i2) [i1, i2] = [i2, i1];
+    if (i2 === i1 || i2 - i1 > 14) return hide();         // 2～15 個字才算片語
+    selRange = [i1, i2];
+    const r = sel.getRangeAt(0).getBoundingClientRect(), btn = $('phrasebtn');
+    btn.hidden = false;
+    btn.style.left = Math.max(8, r.left + window.scrollX + r.width / 2 - btn.offsetWidth / 2) + 'px';
+    btn.style.top = (r.top + window.scrollY - btn.offsetHeight - 8) + 'px';
+  }
+  textEl.addEventListener('mouseup', () => setTimeout(onSelect, 0));
+  textEl.addEventListener('touchend', () => setTimeout(onSelect, 300));
+  document.addEventListener('mousedown', e => { if (e.target.id !== 'phrasebtn') $('phrasebtn').hidden = true; });
+  $('phrasebtn').addEventListener('click', async () => {
+    if (!selRange) return;
+    const [i1, i2] = selRange; selRange = null; $('phrasebtn').hidden = true; window.getSelection().removeAllRanges();
+    const phrase = clean(spans.slice(i1, i2 + 1).map(s => s.textContent).join(''));
+    if (!phrase) return;
+    const a = sentenceOf(i1).a, b = sentenceOf(i2).b;
+    const item = { id: EP + '-' + i1 + '-' + i2, word: phrase, sentence: spans.slice(a, b + 1).map(s => s.textContent).join('').trim(),
+                   ep: EP, title: EP_TITLE, t: starts[a], wi: i1, wiEnd: i2, added: new Date().toISOString() };
+    vocab = vocab.filter(v => v.id !== item.id); vocab.unshift(item); refreshSaved();
+    for (let k = i1; k <= i2; k++) { spans[k].classList.add('flash'); setTimeout(() => spans[k].classList.remove('flash'), 350); }
+    renderVocab();
+    try { await saveVocab(item); }
+    catch (e) { alert('片語沒有存成功，請確認後台還在執行。'); loadVocab(); }
+  });
+
+  // 英文解釋為主、中文為輔；還沒查好就顯示「查詢中」並稍後重抓
+  function defHTML(v) {
+    const d = v.def;
+    if (!d) return '<div class="vpending">查詢解釋中…</div>';
+    return (d.en ? `<div class="vd">${d.pos ? `<span class="pos">${esc(d.pos)}</span>` : ''}${esc(d.en)}</div>` : '')
+         + (d.zh ? `<div class="vz">${esc(d.zh)}</div>` : '')
+         + (waiting(v) ? '<div class="vpending">字典解釋 · Claude 依原句補充中…</div>' : '');
+  }
+  // 存檔：伺服器會先用離線字典回傳解釋，馬上顯示；Claude 看原句的版本稍後由輪詢補上
+  async function saveVocab(item) {
+    const r = await fetch('/api/vocab', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(item)});
+    if (!r.ok) throw 0;
+    const saved = await r.json(), v = vocab.find(x => x.id === item.id);
+    if (v && saved.def) { v.def = saved.def; renderVocab(); }
+    defTries = 0; pollDefs();
+  }
+  // 還沒解釋、或剛收藏只有字典版本（2 分鐘內）的，繼續等 Claude
+  const waiting = v => !v.def || (v.def.engine === 'ecdict' && Date.now() - Date.parse(v.added) < 120000);
+  let defPoll = null, defTries = 0;
+  function pollDefs() {
+    if (defPoll || !vocab.some(waiting)) return;
+    defPoll = setTimeout(async () => {
+      defPoll = null;
+      try {
+        const fresh = await (await fetch('/api/vocab')).json();
+        const byId = new Map(fresh.map(v => [v.id, v]));
+        let changed = false;
+        vocab.forEach(v => { const f = byId.get(v.id); if (f && f.def && JSON.stringify(f.def) !== JSON.stringify(v.def)) { v.def = f.def; changed = true; } });
+        if (changed) renderVocab();
+      } catch (e) {}
+      if (++defTries < 90) pollDefs();
+    }, 1000);
+  }
+
+  function markWord(sentence, word) {
+    const re = new RegExp('(^|[^\\p{L}])(' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}])', 'iu');
+    return esc(sentence).replace(re, (m, p, w) => p + '<mark>' + w + '</mark>');
+  }
+
+  // ---- 標記句子 ----
+  let marks = [], kind = 'words';
+  const openSen = new Set();   // 展開原句的單字卡
+  async function loadMarks() {
+    try { marks = await (await fetch('/api/marks')).json(); } catch (e) { marks = []; }
+    paras.forEach(p => p.classList.remove('marked'));
+    const byStart = new Map(paras.map(p => [paraStart(p), p]));
+    marks.filter(m => m.ep === EP).forEach(m => (byStart.get(m.wi) || paras[paraOf[m.wi]])?.classList.add('marked'));
+    renderVocab();
+  }
+  async function toggleMark(p) {
+    const wi = paraStart(p), id = vkey(wi), pi = paras.indexOf(p);
+    const had = marks.find(m => m.id === id || (m.ep === EP && paraOf[m.wi] === pi));   // 重新轉錄後段落起點可能略有不同
+    if (had) {
+      marks = marks.filter(m => m !== had); p.classList.remove('marked'); renderVocab();
+      fetch('/api/marks/' + had.id, {method: 'DELETE'}); return;
+    }
+    const item = { id, ep: EP, title: EP_TITLE, wi, t: starts[wi], text: paraText(p),
+                   zh: p.querySelector('.zh')?.textContent || '', added: new Date().toISOString() };
+    marks.unshift(item); p.classList.add('marked'); renderVocab();
+    try { const r = await fetch('/api/marks', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(item)}); if (!r.ok) throw 0; }
+    catch (e) { alert('沒有存成功，請確認後台還在執行。'); loadMarks(); }
+  }
+
+  function renderVocab() {
+    if (vocab.some(waiting)) { if (!defPoll) defTries = Math.min(defTries, 60); pollDefs(); }
+    const myWords = vocab.filter(v => v.ep === EP), myMarks = marks.filter(m => m.ep === EP);
+    $('vcount').textContent = myWords.length; $('mcount').textContent = myMarks.length;
+    $('vcount2').textContent = myWords.length + myMarks.length;
+    const scopeMine = vtab === 'ep';
+    if (kind === 'words') {
+      const list = scopeMine ? myWords : vocab;
+      $('vlist').innerHTML = list.length ? list.map(v => `
+        <div class="vi${openSen.has(v.id) ? ' open' : ''}" data-kind="words" data-id="${esc(v.id)}">
+          <div class="vw"><b>${esc(v.word)}</b>${v.kk ? `<span class="kk">${esc(v.kk)}</span>` : ''}<button class="say" data-say="${esc(v.word)}" title="唸出這個字">🔊</button>
+            <a href="https://dictionary.cambridge.org/dictionary/english-chinese-traditional/${encodeURIComponent(v.word.toLowerCase().replace(/\s+/g, '-'))}" target="_blank" rel="noopener">查字典 ↗</a>
+            <span class="delbox"><button class="del" title="刪除">×</button></span></div>
+          ${defHTML(v)}
+          <button class="stog">${openSen.has(v.id) ? '▾' : '▸'} 原句</button>
+          <div class="vs" title="從這句開始播放">${markWord(v.sentence, v.word)}</div>
+          <div class="vm when">${fmt(v.t)}${v.ep !== EP ? ' · ' + esc(v.title) : ''}</div>
+        </div>`).join('')
+        : `<div class="vempty">${scopeMine ? '這集還沒有收藏單字。<br>在逐字稿裡點一下單字就會加進來，再點一次取消。' : '單字本是空的。'}</div>`;
+    } else {
+      const list = (scopeMine ? myMarks : marks).slice().sort((a, b) => a.ep === b.ep ? a.t - b.t : 0);
+      $('vlist').innerHTML = list.length ? list.map(m => `
+        <div class="vi open" data-kind="marks" data-id="${esc(m.id)}">
+          <div class="vw"><span class="vm" style="margin:0">${fmt(m.t)}${m.ep !== EP ? ' · ' + esc(m.title) : ''}</span>
+            <span class="delbox"><button class="del" title="取消標記">×</button></span></div>
+          <div class="vs" title="從這段開始播放">${esc(m.text)}</div>
+          ${m.zh ? `<div class="vm" style="font-size: calc(16px * var(--z, 1));line-height:1.5">${esc(m.zh)}</div>` : ''}
+        </div>`).join('')
+        : `<div class="vempty">${scopeMine ? '這集還沒有標記句子。<br>點段落右邊的圈圈就會打勾並加進來。' : '還沒有標記任何句子。'}</div>`;
+    }
+  }
+
+  // 唸出單字：瀏覽器有英文語音就用（Windows 本機），沒有就播 app 產生的發音檔
+  let voice = null;
+  const pickVoice = () => {
+    const vs = ('speechSynthesis' in window) ? speechSynthesis.getVoices().filter(x => /^en[-_]/i.test(x.lang)) : [];
+    voice = vs.find(x => /en[-_]US/i.test(x.lang) && /natural|online/i.test(x.name)) || vs.find(x => /en[-_]US/i.test(x.lang)) || vs[0] || null;
+  };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  const ttsAudio = new Audio();
+  function say(text, btn) {
+    btn?.classList.add('on');
+    const off = () => btn?.classList.remove('on');
+    if (!voice) { ttsAudio.pause(); ttsAudio.src = '/api/tts?q=' + encodeURIComponent(text); ttsAudio.onended = ttsAudio.onerror = off; ttsAudio.play().catch(off); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.voice = voice; u.rate = text.includes(' ') ? 0.95 : 0.85;
+    u.onend = u.onerror = off; speechSynthesis.speak(u);
+  }
+  $('vlist').addEventListener('click', e => {
+    const box = e.target.closest('.vi'); if (!box) return;
+    const isMark = box.dataset.kind === 'marks';
+    if (e.target.closest('.stog')) {
+      const id = box.dataset.id, on = !openSen.has(id);
+      on ? openSen.add(id) : openSen.delete(id);
+      box.classList.toggle('open', on); e.target.closest('.stog').textContent = (on ? '▾' : '▸') + ' 原句'; return;
+    }
+    const sb = e.target.closest('.say');
+    if (sb) { say(sb.dataset.say, sb); return; }
+    const arr = isMark ? marks : vocab, v = arr.find(x => x.id === box.dataset.id); if (!v) return;
+    const dbox = box.querySelector('.delbox');
+    if (e.target.closest('.del')) {   // × 原地換成「確定／取消」
+      dbox.innerHTML = '<button class="yes">確定刪除</button><button class="no">取消</button>'; return;
+    }
+    if (e.target.closest('.no')) { dbox.innerHTML = `<button class="del" title="${isMark ? '取消標記' : '刪除'}">×</button>`; return; }
+    if (e.target.closest('.yes')) {
+      if (isMark) { marks = marks.filter(x => x !== v); if (v.ep === EP) paras[paraOf[v.wi]]?.classList.remove('marked'); }
+      else { vocab = vocab.filter(x => x !== v); refreshSaved(); }
+      renderVocab(); fetch(`/api/${isMark ? 'marks' : 'vocab'}/` + v.id, {method: 'DELETE'}); return;
+    }
+    if (e.target.closest('.vs')) {
+      if (v.ep !== EP) { location.href = '/ep/' + v.ep + '?t=' + v.t; return; }
+      userScrollUntil = 0; seek(v.t);
+    }
+  });
+  const setTab = (on, off) => { $(on).classList.add('on'); $(off).classList.remove('on'); renderVocab(); };
+  $('kind-words').onclick = () => { kind = 'words'; setTab('kind-words', 'kind-marks'); };
+  $('kind-marks').onclick = () => { kind = 'marks'; setTab('kind-marks', 'kind-words'); };
+  $('vtoggle').onclick = () => $('vocab').classList.toggle('open');
+  $('vclose').onclick = () => $('vocab').classList.remove('open');
+
+  function findIdx(t) { // last word with start <= t
+    let lo = 0, hi = starts.length - 1, ans = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (starts[m] <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+    return ans;
+  }
+
+  let cur = -1, follow = true, userScrollUntil = 0;
+  const READMODE = document.body.classList.contains('read');   // 小說閱讀模式：沒有語音，不標示、不捲動
+  const captionSync = !READMODE && starts.length && typeof DesktopCaptions !== 'undefined' &&
+    DesktopCaptions.attach(audio, $('captions'), $('captionStatus'), segs, findIdx);
+  // ---- 逐字標示 ----
+  // 只在時間戳真的出自語音辨識時才做。小說是 Kokoro 合成出來的，字級時間是照字母長度
+  // 按比例算的（server.py 的 novel_tts），一句之內會飄，標起來會一抖一抖，所以不標。
+  const WORDSYNC = !READMODE && !BOOK && starts.length > 0;
+  let nowSpan = null;
+  function markWord(wi) {
+    const next = WORDSYNC && wi >= 0 ? spans[wi] : null;
+    if (next === nowSpan) return;
+    if (nowSpan) nowSpan.classList.remove('now');
+    nowSpan = next;
+    if (nowSpan) nowSpan.classList.add('now');
+  }
+
+  let lastWord = -1;
+  function update() {
+    if (READMODE) return;
+    const t = audio.currentTime, wi = findIdx(t), i = wi >= 0 ? paraOf[wi] : -1;
+    if (wi !== lastWord) { lastWord = wi; markWord(wi); if (captionSync) captionSync(); }
+    if (i === cur) return;
+    if (cur >= 0) paras[cur].classList.remove('cur');
+    if (i > cur) { for (let k = Math.max(cur, 0); k < i; k++) paras[k].classList.add('past'); }
+    else { for (let k = Math.max(i, 0); k <= cur; k++) paras[k].classList.remove('past'); }
+    if (i >= 0) {
+      paras[i].classList.add('cur'); paras[i].classList.remove('past');
+      if (follow && Date.now() > userScrollUntil) {
+        const r = paras[i].getBoundingClientRect(), vh = window.innerHeight;
+        if (r.top < vh * 0.2 || r.top > vh * 0.45) paras[i].scrollIntoView({behavior:'smooth', block: r.height > vh * 0.6 ? 'start' : 'center'});
+      }
+    }
+    cur = i; checkLocate();
+    let ac = 0; CHAPTERS.forEach(([ct], k) => { if (t >= ct) ac = k; });
+    [...chapEl.children].forEach((b, k) => b.classList.toggle('active', k === ac));
+  }
+  // ---- 回到目前位置（拖了上方進度條、或捲走了之後） ----
+  function locate(smooth = true) {
+    userScrollUntil = 0;
+    if (!follow) { follow = true; $('follow').classList.add('on'); }
+    paras.forEach(p => p.classList.remove('cur')); cur = -1; update();   // 重新標示目前段落
+    if (cur >= 0) {
+      const vh = window.innerHeight, h = paras[cur].getBoundingClientRect().height;
+      paras[cur].scrollIntoView({behavior: smooth ? 'smooth' : 'auto', block: h > vh * 0.6 ? 'start' : 'center'});
+    }
+    checkLocate();
+  }
+  function checkLocate() {
+    if (READMODE) return;
+    let off = false;
+    if (cur >= 0) { const r = paras[cur].getBoundingClientRect(); off = r.bottom < 120 || r.top > window.innerHeight - 40; }
+    $('locate').hidden = !off;
+  }
+  audio.addEventListener('seeked', () => { if (follow) locate(); });
+  window.addEventListener('scroll', () => requestAnimationFrame(checkLocate), {passive: true});
+  $('locate').onclick = () => locate();
+  // ---- 單句循環 / 每段暫停 ----
+  const pStart = i => starts[+paras[i].querySelector('.w').dataset.i];
+  const pEnd = i => { const ws = paras[i].querySelectorAll('.w'); return ends[+ws[ws.length - 1].dataset.i]; };
+  // 段落結束點：最後一個字結束，但不超過下一段第一個字開始
+  const pStop = i => i + 1 < paras.length ? Math.min(pEnd(i) + 0.1, pStart(i + 1) - 0.03) : pEnd(i) + 0.1;
+  const paraAt = t => { const wi = findIdx(t); return wi >= 0 ? paraOf[wi] : 0; };
+  let loopOn = false, loopIdx = -1, autoPause = false, armed = -1;
+
+  function setLoopIdx(i) {
+    if (loopIdx >= 0) paras[loopIdx].classList.remove('looping');
+    loopIdx = loopOn ? i : -1;
+    if (loopIdx >= 0) paras[loopIdx].classList.add('looping');
+  }
+  // 決定「播到哪一段結尾要停」：若已經在這段結尾，就換成下一段
+  function arm() {
+    const t = audio.currentTime, i = paraAt(t);
+    armed = t < pEnd(i) - 0.08 ? i : Math.min(i + 1, paras.length - 1);
+  }
+  function onJump() { if (loopOn) setLoopIdx(paraAt(audio.currentTime)); arm(); }
+  audio.addEventListener('play', arm);
+  audio.addEventListener('seeked', () => { if (loopOn && Math.abs(audio.currentTime - pStart(loopIdx)) > 0.5 &&
+    (audio.currentTime < pStart(loopIdx) - 0.5 || audio.currentTime > pEnd(loopIdx) + 0.5)) setLoopIdx(paraAt(audio.currentTime)); arm(); });
+
+  function guard() {
+    if (audio.paused) return;
+    const t = audio.currentTime;
+    if (loopOn && loopIdx >= 0 && t >= pStop(loopIdx)) {
+      audio.currentTime = Math.max(0, pStart(loopIdx) - 0.05);
+      if (autoPause) audio.pause();          // 循環＋暫停：回到段首等你按空白鍵
+      return;
+    }
+    if (!loopOn && autoPause && armed >= 0 && t >= pStop(armed)) {
+      audio.pause();
+      if (t > pStop(armed) + 0.05) audio.currentTime = pStop(armed);   // 檢查太晚時拉回段尾
+      armed = Math.min(armed + 1, paras.length - 1);
+    }
+  }
+  (function loop() { guard(); update(); requestAnimationFrame(loop); })();
+  setInterval(guard, 40);   // 分頁在背景時 requestAnimationFrame 會被降頻
+
+  // pause auto-scroll briefly when user scrolls by hand
+  ['wheel', 'touchmove'].forEach(ev => window.addEventListener(ev, () => { userScrollUntil = Date.now() + 4000; }, {passive: true}));
+
+  // ---- controls ----
+  $('back').onclick = () => audio.currentTime -= 5;
+  $('fwd').onclick = () => audio.currentTime += 5;
+  $('rate').onchange = e => { audio.playbackRate = +e.target.value; };
+  function toggleLoop() {
+    loopOn = !loopOn; $('loop').classList.toggle('on', loopOn);
+    setLoopIdx(loopOn ? paraAt(audio.currentTime) : -1); store.set('loop', loopOn ? '1' : '');
+  }
+  function toggleAutoPause() {
+    autoPause = !autoPause; $('autopause').classList.toggle('on', autoPause); arm(); store.set('autopause', autoPause ? '1' : '');
+  }
+  const setHH = () => document.documentElement.style.setProperty('--hh', document.querySelector('header').offsetHeight + 'px');
+  new ResizeObserver(setHH).observe(document.querySelector('header')); setHH();
+  $('helpbtn').onclick = () => { const h = $('help'); h.hidden = !h.hidden; $('helpbtn').classList.toggle('on', !h.hidden); };
+  $('loop').onclick = toggleLoop;
+  $('autopause').onclick = toggleAutoPause;
+  if (store.get('autopause')) toggleAutoPause();
+  $('follow').onclick = e => { follow = !follow; e.target.classList.toggle('on', follow); userScrollUntil = 0; };
+  let fs = +(store.get('fs') || 21);
+  const applyFs = () => { document.documentElement.style.setProperty('--font-size', fs + 'px'); store.set('fs', fs); };
+  applyFs();
+  // A−／A+：整個網站共用的縮放（首頁、複習本、跟讀頁都讀 localStorage.zoom）
+  const applyZoom = z => { z = Math.min(1.8, Math.max(0.8, Math.round(z * 10) / 10)); store.set('zoom', z);
+    document.documentElement.style.setProperty('--z', z); };
+  applyZoom(+(store.get('zoom') || 1));
+  $('smaller').onclick = () => applyZoom(+store.get('zoom') - 0.1);
+  $('bigger').onclick = () => applyZoom(+store.get('zoom') + 0.1);
+  window.addEventListener('storage', e => { if (e.key === 'zoom') applyZoom(+e.newValue || 1); });
+  const applyTheme = th => { document.documentElement.dataset.theme = th; $('theme').textContent = th === 'dark' ? '☀' : '☾'; $('theme').title = th === 'dark' ? '切換淺色' : '切換深色'; store.set('theme', th); };
+  $('theme').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  applyTheme(store.get('theme') || 'dark');
+
+  // resume position
+  const qt = parseFloat(new URLSearchParams(location.search).get('t'));
+  // 收聽進度存在 app 資料庫（換瀏覽器也記得）；舊版存在瀏覽器的進度當備援
+  const SERVER_POS = {{POS}};
+  const saved = !isNaN(qt) ? qt : (SERVER_POS ?? (+store.get('pos-{{KEY}}') || 0));
+  let lastSent = -1;
+  const restorePosition = () => {
+    if (saved > 0 || !isNaN(qt)) audio.currentTime = saved;
+    lastSent = SERVER_POS ?? -1;
+  };
+  if (audio.readyState) restorePosition();
+  else {
+    audio.addEventListener('loadedmetadata', restorePosition, {once: true});
+    if (!isNaN(qt)) audio.currentTime = qt;
+  }
+  if (new URLSearchParams(location.search).has('play')) {   // 從播放列進來：接著播，重新整理時則用已儲存的進度
+    history.replaceState(null, '', location.pathname + location.hash);
+    audio.play().catch(() => {});
+  }
+  loadVocab(); loadMarks();
+  const savePos = (beacon = false) => {
+    const pos = Math.round(audio.currentTime * 10) / 10;
+    // 載入前的 0 不可蓋掉舊紀錄，從已儲存的位置倒退到開頭則要記住。
+    if (!Number.isFinite(pos) || (pos === 0 ? lastSent <= 0 : Math.abs(pos - lastSent) < 1)) return;
+    lastSent = pos; store.set('pos-{{KEY}}', pos);
+    const body = JSON.stringify({pos});
+    if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/progress/{{KEY}}', body);
+    else fetch('/api/progress/{{KEY}}', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true}).catch(() => {});
+  };
+  setInterval(() => { if (!audio.paused) savePos(); }, 5000);
+  audio.addEventListener('pause', () => savePos());
+  audio.addEventListener('seeked', () => { if (audio.paused) savePos(); });
+  window.addEventListener('pagehide', () => savePos(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(true); });
+
+  if (captionSync) captionSync.onSeek = () => { onJump(); savePos(); };
+
+  document.addEventListener('keydown', e => {
+    if (document.querySelector('dialog[open]')) return;
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); audio.currentTime -= 5; }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); audio.currentTime += 5; }
+    else if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); toggleLoop(); }
+    else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); toggleAutoPause(); }
+    else if (e.code === 'KeyL' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); locate(); }
+  });
+})();
+</script>
+</body>
+</html>
