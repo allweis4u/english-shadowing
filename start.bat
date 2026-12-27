@@ -6,7 +6,7 @@ if not exist .venv\Scripts\python.exe (
   python -m venv .venv || goto :err
   .venv\Scripts\python -m pip install -q faster-whisper opencc-python-reimplemented kokoro-onnx soundfile || goto :err
 )
-start "" http://crawlers.localhost:8780/#english
+start "" http://127.0.0.1:8770
 .venv\Scripts\python app\server.py 8770
 pause
 exit /b

@@ -693,6 +693,35 @@ def library_list():
             pass
     return sorted(out, key=lambda x: x["pub"], reverse=True)
 
+# ---------------------------------------------------------------- 逐字稿搜尋
+_search_lock = threading.Lock()
+_search = dict(index=None, embedding=None)
+
+def search_request(query, mode=""):
+    """第一次搜尋才建索引。算向量要一陣子，放到背景做，這段時間先用關鍵字回答，並說明進度。"""
+    if __package__: from . import search as engine
+    else: import search as engine   # numpy 和模型只有搜尋用得到，不拖慢啟動
+    query = query.strip()[:300]
+    if mode and mode not in engine.MODES: raise ValueError("未知的搜尋方式。")
+    with _search_lock:
+        if _search["index"] is None:
+            _search["index"] = engine.Index(LIB, embed=engine.load_model(ROOT), rerank=engine.load_reranker(ROOT))
+        index = _search["index"]
+        index.refresh()
+        ready, total = index.progress()
+        worker = _search["embedding"]
+        if index.embed and ready < total and not (worker and worker.is_alive()):
+            _search["embedding"] = threading.Thread(target=index.embed_missing, daemon=True)
+            _search["embedding"].start()
+    # 向量只算了一部分時，沒算到的集數會整個搜不到，所以要等全部算完才用。
+    usable = bool(index.embed) and ready == total
+    used = (mode or index.modes()[-1]) if usable else "keyword"   # 沒指定就用手上最準的那一種
+    if used not in index.modes(): raise ValueError("還沒有下載這種搜尋要用的模型。")
+    found = dict(mode=used, best=index.modes()[-1], model=bool(index.embed), ready=ready, total=total,
+                 hits=index.search(query, used) if query else [])
+    if not query: found["episodes"] = index.episodes()   # 還沒問問題時，頁面用來說明找得到哪些內容
+    return found
+
 # ---------------------------------------------------------------- 小說（文字 → Kokoro 語音 → 跟讀頁）
 # 章節來自 novels/ 裡的 .txt（掛載到 /novels，只讀）。同一本書可能分在好幾個資料夾
 # （例：mybook-part1 1–394、mybook-part2 395–），用資料夾名稱「-」前面的部分合併成一本。
@@ -1629,6 +1658,12 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path.endswith(".svg"): typ = "image/svg+xml"
                 with open(os.path.join(APP,u.path[1:]),encoding="utf-8") as f:
                     return self._send(200, f.read(), typ + "; charset=utf-8")
+            if u.path == "/search":
+                with open(os.path.join(APP, "search.html"), encoding="utf-8") as f:
+                    return self._send(200, f.read(), "text/html; charset=utf-8")
+            if u.path == "/api/transcripts/search":   # /api/search 是首頁用名稱找節目
+                try: return self._send(200, search_request(q.get("q", [""])[0], q.get("mode", [""])[0]))
+                except ValueError as e: return self._send(400, {"error": str(e)})
             if u.path == "/api/study": return self._send(200,study_home())
             if u.path == "/api/missions": return self._send(200, missions.catalog())
             m = re.fullmatch(r"/api/exercises/([a-f0-9]{12})",u.path)

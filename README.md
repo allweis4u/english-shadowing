@@ -1,5 +1,7 @@
 # Podcast Shadowing
 
+[![Tests](https://github.com/allweis4u/english-shadowing/actions/workflows/tests.yml/badge.svg)](https://github.com/allweis4u/english-shadowing/actions/workflows/tests.yml)
+
 [繁體中文](README.zh-TW.md)
 
 A web app for shadowing English podcasts and audiobooks, run locally with Docker. No GPU
@@ -7,6 +9,12 @@ required — the container works on CPU, with no NVIDIA driver or CUDA installed
 
 Transcription and translation both run on your own machine. Transcripts, audio and your
 saved words stay in `library/`; nothing is uploaded anywhere.
+
+![The shadowing page, one sentence at a time](docs/reader.png)
+
+![Asking in Chinese and finding the English passage](docs/search.png)
+
+The screenshots use the short story that ships with the app.
 
 ## What it does
 
@@ -23,11 +31,24 @@ saved words stay in `library/`; nothing is uploaded anywhere.
   and a cover-the-translation self-test.
 - **Novels** — reads chapter `.txt` files from `novels/`. Read as text, or press
   *轉成語音* to have Kokoro synthesize audio locally and shadow it like a podcast.
+- **Search** — ask in English or Chinese and jump to the moment it was said. Keyword (BM25) and
+  multilingual embeddings, merged and then reranked, all on your CPU in about four seconds, longer when the computer is busy. On
+  40 questions kept aside from tuning, the right passage is in the top five for 27. See [evals/](evals/README.md) for what works and what does not.
 - Listening progress, saved words and bookmarks live in `library/app.db` (SQLite).
 
 There is also a daily review built on spaced repetition, a listening cloze exercise, an AI
 grammar breakdown for any sentence, and a game room with a logic puzzle and an AI
 conversation mission at four CEFR levels.
+
+## Tests
+
+```sh
+pip install numpy
+python -m unittest discover -s tests
+node --test tests/*.js
+```
+
+No models, keys or network needed. The search evaluation is separate: see [evals/](evals/README.md).
 
 ## Requirements
 

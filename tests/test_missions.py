@@ -86,6 +86,7 @@ class MissionBridgeTests(unittest.TestCase):
                 codex_bridge.run_codex("mission", items)
         run.assert_not_called()
 
+    @patch.object(codex_bridge, "CLAUDE", "mock-only")   # 沒裝 Claude 的電腦會走 Codex 那條路，這裡測的是 Claude
     def test_restricted_structured_request_keeps_player_text_in_json(self, run):
         """玩家打的字只能當資料，不能變成指令。
 
