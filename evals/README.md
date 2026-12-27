@@ -43,6 +43,23 @@ New questions by type, right passage in the top five:
 - Merging did not beat embeddings alone: it won on one set and lost on the other.
 - About four in ten reworded questions still fail. If the answer is not in the merged top 50, reranking cannot recover it.
 
+## Answering from the passages (2026-12-27)
+
+`app/answer_eval.py` gives the top five passages to the model (through Claude Code, on its default model) and checks which passages
+it quotes. It uses the 40 new questions plus 10 whose subject never comes up in the podcasts. One run, 27 transcripts and 3,856 passages:
+four more transcripts than in the search results above, so the two are not directly comparable.
+
+| Situation | Questions | What happened |
+|---|---|---|
+| The labelled passage was in the top five | 28 | 26 quoted it, 2 quoted another passage |
+| The labelled passage was not in the top five | 12 | 5 said there was no answer, 7 quoted another passage |
+| The subject never comes up | 10 | all 10 said there was no answer |
+
+- Quoting another passage is not always wrong. In most of those nine the quoted passage is next to the labelled one or
+  makes the same point, but that is Claude's reading of them, not a person's.
+- No quote was made up in this run, so the check had nothing to remove. It is covered by unit tests instead.
+- The check proves the quote is real, not that the Chinese answer reads it correctly. Nobody has graded that yet.
+
 ## What was tried
 
 | Change | Outcome |

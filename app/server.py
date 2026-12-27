@@ -14,9 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 if __package__:
-    from . import study, difficulty, desktop_captions, missions
+    from . import answer, study, difficulty, desktop_captions, missions
 else:
-    import study, difficulty, desktop_captions, missions
+    import answer, study, difficulty, desktop_captions, missions
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
@@ -705,7 +705,8 @@ def search_request(query, mode=""):
     if mode and mode not in engine.MODES: raise ValueError("未知的搜尋方式。")
     with _search_lock:
         if _search["index"] is None:
-            _search["index"] = engine.Index(LIB, embed=engine.load_model(ROOT), rerank=engine.load_reranker(ROOT))
+            _search["index"] = engine.Index(LIB, embed=engine.load_model(ROOT), rerank=engine.load_reranker(ROOT),
+                                            extra=[transcript_path(SAMPLE)])   # 剛安裝、還沒轉錄任何一集時也有東西可以試
         index = _search["index"]
         index.refresh()
         ready, total = index.progress()
@@ -721,6 +722,12 @@ def search_request(query, mode=""):
                  hits=index.search(query, used) if query else [])
     if not query: found["episodes"] = index.episodes()   # 還沒問問題時，頁面用來說明找得到哪些內容
     return found
+
+def answer_request(query):
+    """先搜尋，再請模型只根據前幾段回答。按了按鈕才會跑，因為會用到 AI 額度。"""
+    if not isinstance(query, str) or not query.strip(): raise ValueError("請先輸入問題。")
+    query = query.strip()[:300]
+    return answer.ask(query, search_request(query)["hits"], codex_run)
 
 # ---------------------------------------------------------------- 小說（文字 → Kokoro 語音 → 跟讀頁）
 # 章節來自 novels/ 裡的 .txt（掛載到 /novels，只讀）。同一本書可能分在好幾個資料夾
@@ -1862,13 +1869,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(502, {"error": "AI 回覆不完整，請再送出一次。"})
             except (KeyError, TypeError, ValueError) as e:
                 return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "對話內容格式錯誤。"})
-        if path in ("/api/grade","/api/activity","/api/grammar"):
+        if path in ("/api/grade","/api/activity","/api/grammar","/api/transcripts/answer"):
             if self.headers.get_content_type() != "application/json" or int(self.headers.get("Content-Length") or 0)>12000:
                 return self._send(400,{"error":"請求格式錯誤。"})
             try:
                 data = self._body()
                 if not isinstance(data,dict): raise ValueError("請求格式錯誤。")
-                if path == "/api/grammar":
+                if path == "/api/transcripts/answer":
+                    result = answer_request(data["question"])
+                elif path == "/api/grammar":
                     result = study.grammar(db,data["sentence"],codex_run)
                 else:
                     with db() as con:

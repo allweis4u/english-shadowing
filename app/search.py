@@ -127,9 +127,10 @@ def fuse(rankings, limit):
 
 
 class Index:
-    def __init__(self, library, path=None, embed=None, words=WORDS, overlap=OVERLAP, rerank=None):
+    def __init__(self, library, path=None, embed=None, words=WORDS, overlap=OVERLAP, rerank=None, extra=()):
         self.library, self.path = library, path or os.path.join(library, "search.db")
         self.embed, self.words, self.overlap, self.rerank = embed, words, overlap, rerank
+        self.extra = extra                  # library 以外也要找得到的逐字稿，例如內附短篇
         self.lock, self.matrix = threading.RLock(), None
         with self.db() as con:
             con.executescript("""
@@ -155,11 +156,13 @@ class Index:
         """補上新的、改過的逐字稿，拿掉已刪除的。沒變的只看檔案時間，不重讀。"""
         with self.lock, self.db() as con:
             known = {r["ep"]: r["stamp"] for r in con.execute("SELECT ep,stamp FROM episodes")}
-            found = {}
+            found, paths = {}, {os.path.basename(p)[:12]: p for p in self.extra}
             for name in os.listdir(self.library):
                 if re.fullmatch(r"[0-9a-f]{12}\.json", name):
-                    info = os.stat(os.path.join(self.library, name))
-                    found[name[:12]] = f"{info.st_mtime_ns}/{info.st_size}"
+                    paths[name[:12]] = os.path.join(self.library, name)
+            for ep, path in paths.items():
+                info = os.stat(path)
+                found[ep] = f"{info.st_mtime_ns}/{info.st_size}"
             changed = [ep for ep, stamp in found.items() if known.get(ep) != stamp]
             for ep in [ep for ep in known if ep not in found] + changed:
                 con.execute("DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE ep=?)", (ep,))
@@ -168,7 +171,7 @@ class Index:
                 self.matrix = None
             for ep in changed:
                 try:
-                    with open(os.path.join(self.library, ep + ".json"), encoding="utf-8") as f:
+                    with open(paths[ep], encoding="utf-8") as f:
                         data = json.load(f)
                     parts = chunks(data["segments"], self.words, self.overlap)
                 except (OSError, ValueError, KeyError, TypeError):

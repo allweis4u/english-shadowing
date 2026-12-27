@@ -34,6 +34,9 @@ The screenshots use the short story that ships with the app.
 - **Search** — ask in English or Chinese and jump to the moment it was said. Keyword (BM25) and
   multilingual embeddings, merged and then reranked, all on your CPU in about four seconds, longer when the computer is busy. On
   40 questions kept aside from tuning, the right passage is in the top five for 27. See [evals/](evals/README.md) for what works and what does not.
+- **Answers from the passages** — press a button and the model answers from the top five results only, with quotes.
+  Code checks that every quote really appears in its passage; with no real quote, the answer is not shown.
+  Needs the AI bridge below.
 - Listening progress, saved words and bookmarks live in `library/app.db` (SQLite).
 
 There is also a daily review built on spaced repetition, a listening cloze exercise, an AI
