@@ -1,5 +1,7 @@
 # Podcast 跟讀
 
+[English](README.en.md)
+
 英文 podcast／小說的跟讀網頁 app，透過 Docker 在本機以 CPU 執行。容器不要求 GPU，也不需要安裝 NVIDIA 驅動程式或 CUDA。
 
 轉錄和翻譯都在你自己的機器上跑，逐字稿、音檔和單字本留在 `library/`，不會上傳到任何地方。
