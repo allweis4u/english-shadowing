@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.en.js"></script>
+<script src="/i18n.js"></script>
 <title>Podcast 跟讀</title>
 <style>
   :root { color-scheme: dark; }
@@ -161,7 +163,7 @@
     <a href="#novels" data-tab="novels">小說</a>
     <a href="#games" data-tab="games">遊戲室</a><a href="/search">找內容</a>
     <a href="#review" data-tab="review">複習本</a>
-    <span class="zoom"><button id="zm" title="字小一點">A−</button><button id="zp" title="字大一點">A+</button></span>
+    <span class="zoom"><button data-lang-switch></button><button id="zm" title="字小一點">A−</button><button id="zp" title="字大一點">A+</button></span>
   </nav>
 </div>
 <section class="wrap" id="libraryPlayer" aria-label="擷取清單播放器" hidden>
@@ -197,8 +199,8 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDur = s => !s ? '' : (s >= 3600 ? Math.floor(s/3600) + ' 小時 ' : '') + Math.round(s % 3600 / 60) + ' 分';
-const fmtTime = iso => new Date(iso).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
-const fmtDate = iso => { const d = new Date(iso); return d.getFullYear() === new Date().getFullYear() ? fmtTime(iso) : d.toLocaleDateString('zh-TW'); };
+const fmtTime = iso => new Date(iso).toLocaleString(I18n.locale, {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+const fmtDate = iso => { const d = new Date(iso); return d.getFullYear() === new Date().getFullYear() ? fmtTime(iso) : d.toLocaleDateString(I18n.locale); };
 const pref = (k, d) => localStorage[k] ?? d;
 const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`).join('');
 let SOURCES = null, route = 0;
@@ -231,7 +233,7 @@ function epRow(e, meta, library=false) {
   Episodes.remember(e);
   return `<div class="ep" id="ep-${e.id}">
     <img src="${esc(e.art)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-    <div class="info"><div class="title">${esc(e.title)}</div><div class="meta">${meta}</div><div class="rating">${Episodes.rating(e)}</div></div>
+    <div class="info"><div class="title">${esc(e.title)}</div>${library ? Brief.html(e.id) : ''}<div class="meta">${meta}</div><div class="rating">${Episodes.rating(e)}</div></div>
     ${library ? `<div class="lib-actions"><button class="lib-play" data-lib-play="${e.id}">播放</button>
       <button class="lib-del" data-lib-del="${e.id}" title="刪除這一集">刪除</button>` : ''}
     <div class="act">${Episodes.action(e)}</div>${library ? '</div>' : ''}</div>`;
@@ -587,7 +589,7 @@ async function viewReview(my) {
     const del = `<span class="delbox"><button class="del" title="刪除">×</button></span>`;
     if (k === 'marks') return `<div class="rv" data-id="${esc(x.id)}">${play}<div class="body">
         <div class="en">${esc(x.text)}</div>${x.zh ? `<div class="z hid">${esc(x.zh)}</div>` : ''}
-        <div class="m">${link} · ${new Date(x.added).toLocaleDateString('zh-TW')}</div></div>${del}</div>`;
+        <div class="m">${link} · ${new Date(x.added).toLocaleDateString(I18n.locale)}</div></div>${del}</div>`;
     const df = x.def || {};
     return `<div class="rv" data-id="${esc(x.id)}">${play}<div class="body">
       <div class="w">${esc(x.word)}${x.kk ? `<span class="kk">${esc(x.kk)}</span>` : ''}<button class="say" data-say="${esc(x.word)}" title="唸出這個字">🔊</button>${df.pos ? `<i>${esc(df.pos)}</i>` : ''}</div>
@@ -724,6 +726,7 @@ trackListening(player);
 <script src="/detective.js"></script>
 <script src="/missions.js"></script>
 <script src="/library.js"></script>
+<script src="/bridge.js"></script>
 <script>
 window.addEventListener('transcriptionstart', CaptureQueue.refresh);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) CaptureQueue.refresh(); });

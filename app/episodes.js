@@ -1,3 +1,100 @@
+// 擷取清單每集標題下方的「英文摘要 ▾」，和內文頁的浮動視窗。按了才請 AI 寫，寫好存起來，之後打開不再用額度。
+const Brief = (() => {
+  const opened = new Set(), data = {};
+  let modal;
+  const safe = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  const clock = t => { t = Math.floor(t); const m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0');
+    return t >= 3600 ? `${Math.floor(t / 3600)}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
+
+  function body(id) {
+    const d = data[id];
+    if (!d || d.state === 'loading') return '<p class="brief-note">讀取中…</p>';
+    if (d.state === 'running') return '<p class="brief-note">AI 正在讀完整集寫摘要…</p>';
+    if (d.state === 'waiting') return (d.intro ? `<p lang="en">${safe(d.intro)}</p>` : '')
+      + `<p class="brief-note">${d.intro ? '這是節目自己寫的簡介。' : '節目沒有提供簡介。'}轉錄完成後可以看完整摘要。</p>`;
+    if (d.state === 'done') return (d.paragraphs || [d.overview]).map(p => `<p lang="en">${safe(p)}</p>`).join('')
+      + '<h3 class="brief-points-title">重點</h3><ol class="brief-points">' + d.sections.map(s => `<li><div lang="en"><b>${safe(s.title)}</b> ${safe(s.text)}</div>${
+        s.start === null ? '' : `<a href="/ep/${safe(id)}?t=${Number(s.start)}&play=1" title="從這裡開始聽">▶ ${clock(s.start)}</a>`}</li>`).join('') + '</ol>';
+    return `<p class="brief-note bad">${safe(d.msg || '摘要讀取失敗。')} <button data-brief-retry="${safe(id)}">重試</button></p>`;
+  }
+  // ready：已經轉錄好。轉錄途中打開看的是節目簡介，完成後要重新來過才會換成摘要。
+  function html(id, ready = true) {
+    if (ready && data[id]?.state === 'waiting') { delete data[id]; opened.delete(id); }
+    const open = opened.has(id);
+    return `<div class="brief" data-brief-box="${safe(id)}"><button data-brief="${safe(id)}" aria-expanded="${open}">英文摘要 ${open ? '▴' : '▾'}</button>${
+      open ? `<div class="brief-body">${body(id)}</div>` : ''}</div>`;
+  }
+  function paint(id) {
+    for (const text of document.querySelectorAll(`[data-brief-text="${id}"]`)) text.innerHTML = body(id);
+    for (const box of document.querySelectorAll(`[data-brief-box="${id}"]`)) {
+      const focused = box.contains(document.activeElement);
+      box.outerHTML = html(id, data[id]?.state !== 'waiting');
+      if (focused) document.querySelector(`[data-brief="${id}"]`)?.focus();
+    }
+  }
+  async function call(id, method) {
+    const r = await fetch('/api/brief/' + encodeURIComponent(id), {method});
+    const d = await r.json().catch(() => ({error:'英文服務重新啟動後才能使用摘要。'}));   // 舊服務沒有這個網址，回的不是 JSON
+    if (!r.ok) throw new Error(d.error);
+    return d;
+  }
+  async function load(id) {
+    if (['loading', 'running'].includes(data[id]?.state)) return;
+    data[id] = {state:'loading'};
+    paint(id);
+    try {
+      let d = await call(id, 'GET');
+      if (d.state === 'idle' || d.state === 'error') d = await call(id, 'POST');
+      while (d.state === 'running') {
+        data[id] = d;
+        paint(id);
+        await new Promise(done => setTimeout(done, 2000));
+        d = await call(id, 'GET');
+      }
+      data[id] = d;
+    } catch (err) {
+      data[id] = {state:'error', msg:err.message};
+    }
+    paint(id);
+  }
+  document.addEventListener('click', event => {
+    const retry = event.target.closest('button[data-brief-retry]');
+    if (retry) return load(retry.dataset.briefRetry);
+    const button = event.target.closest('button[data-brief]');
+    if (!button) return;
+    const id = button.dataset.brief;
+    if (opened.delete(id)) return paint(id);
+    opened.add(id);
+    if (data[id] && data[id].state !== 'error') paint(id); else load(id);
+  });
+  // 內文頁：按鈕打開浮動視窗。沒寫過的，打開時才請 AI 寫。
+  function reader(button, id, title, seek) {
+    button.hidden = false;
+    button.onclick = () => {
+      modal = document.createElement('dialog');
+      modal.className = 'grammar brief-dialog';
+      modal.setAttribute('aria-label', '英文摘要');
+      modal.innerHTML = `<div class="heading"><strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>英文摘要</strong><button aria-label="關閉">×</button></div>
+        <div class="brief-page"><h2>${safe(title)}</h2><div class="brief-text" data-brief-text="${safe(id)}">${body(id)}</div></div>`;
+      document.body.append(modal);
+      modal.querySelector('button').onclick = () => modal.close();
+      modal.onclose = () => { modal.remove(); button.focus(); };
+      modal.onclick = event => {
+        if (event.target === modal) return modal.close();
+        const link = event.target.closest('a[href*="?t="]');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        modal.close();
+        seek(Number(new URL(link.href).searchParams.get('t')));
+      };
+      modal.showModal();
+      if (!data[id] || data[id].state === 'error') load(id);
+    };
+  }
+  return {html, reader};
+})();
+
 // 頻道、最新集數、擷取清單及跟讀頁共用單集評級與工作狀態。
 const Episodes = (() => {
   const bands = {learn:'初級 A1–A2', npr:'中級 B1–B2', news:'進階 C1–C2'};
@@ -34,11 +131,11 @@ const Episodes = (() => {
     dialog.innerHTML=`<div class="heading"><strong>單集難度 · Claude 估計</strong><button aria-label="關閉">×</button></div>
       <div class="grammar-body">
       <h2><span class="band ${gradeClass(d.level)}">${escape(d.level)}</span> ${escape(e.title)}</h2>
-      <p>${escape(d.summary)}</p>
+      <p data-content>${escape(d.summary)}</p>
       <div class="speed-stats"><span>全集平均 <b>${d.wpm}</b> 詞／分</span><span>扣除長停頓 <b>${d.speech_wpm}</b> 詞／分</span></div>
-      <h3>語速與停頓</h3><p>${escape(d.pace)}</p>
-      <h3>字彙與片語</h3><p>${escape(d.vocabulary)}</p>
-      <h3>文法與句型</h3><p>${escape(d.grammar)}</p>
+      <h3>語速與停頓</h3><p data-content>${escape(d.pace)}</p>
+      <h3>字彙與片語</h3><p data-content>${escape(d.vocabulary)}</p>
+      <h3>文法與句型</h3><p data-content>${escape(d.grammar)}</p>
       <small>全篇約 ${d.words.toLocaleString()} 個英文單字。${d.sampled?'長篇分段抽樣分析，語速仍按全片計算。':'以完整逐字稿分析。'}語速另排除首尾空白及超過 2 秒的停頓。CEFR 為聽力難度估計，可能受到轉錄誤差影響。</small></div>`;
     dialog.querySelector('button').onclick=()=>dialog.close();
     dialog.onclick=ev=>{if(ev.target===dialog) dialog.close();};
@@ -57,17 +154,22 @@ const Episodes = (() => {
   function progress(e) {
     const pct = Math.min(99, Math.floor((e.progress || 0) * 100));
     const unknown = e.state === 'queued' || (e.state === 'downloading' && !pct);
+    if (e.state === 'queued' && e.localAudio) return {label:'等待轉錄', pct:0};
     return {label:stages[e.state] + (unknown ? '' : ' ' + pct + '%'), pct};
+  }
+  // 音檔下載好就能聽，不必等轉錄。播放交給頁面上方的播放列，切換分頁也不會停。
+  function listen(e) {
+    return e.localAudio ? `<button class="listen-now" data-listen="${escape(e.id)}" data-title="${escape(e.title)}" data-duration="${Number(e.duration)||0}">▶ 先聽</button>` : '';
   }
   function action(e) {
     if (e.done) return `<a href="/ep/${e.id}">開啟跟讀 →</a>`;
     if (e.pending) return '<span class="st">送出中…</span>';
     if (stages[e.state]) {
       const {label,pct}=progress(e);
-      return `<a class="capture-link" href="#library" title="查看擷取清單"><div class="st">${label} ↗</div><div class="prog"><i style="width:${pct}%"></i></div></a>`;
+      return `<a class="capture-link" href="#library" title="查看擷取清單"><div class="st">${label} ↗</div><div class="prog"><i style="width:${pct}%"></i></div></a>${listen(e)}`;
     }
     const failed=e.state==='error';
-    return `${failed?`<div class="err">${escape(e.msg)}</div>`:''}<button data-prepare="${e.id}">${failed?'重試轉錄':'開始轉錄'}</button>`;
+    return `${failed?`<div class="err">${escape(e.msg)}</div>${listen(e)}`:''}<button data-prepare="${e.id}">${failed?'重試轉錄':'開始轉錄'}</button>`;
   }
   function remember(e) {
     records.set(e.id,e);
@@ -96,7 +198,7 @@ const Episodes = (() => {
       const e=records.get(id);
       if (!e) continue;
       if(e.done!==state.done || e.difficulty?.state!==state.difficulty.state || active(e)!==active(state)) changed=true;
-      Object.assign(e,state,{pending:false});
+      Object.assign(e,{localAudio:''},state,{pending:false});
       update(e);
     }
     if(changed) channelRefresh?.();
@@ -199,7 +301,7 @@ const Episodes = (() => {
 
   function row(e,bulk,chosen) {
     const date=ChannelData.isToday(e.pub) ? '今天 '+ChannelData.time(e.pub)
-      : new Date(e.pub).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'});
+      : new Date(e.pub).toLocaleDateString(I18n.locale,{timeZone:'Asia/Taipei'});
     const teaser=e.difficulty?.summary||e.intro;
     const duration=e.duration?fmtT(Math.round(e.duration)):'時長未知';
     const expand = teaser&&!bulk?' role="button" tabindex="0" aria-expanded="false"':'';
@@ -430,6 +532,6 @@ const Episodes = (() => {
       if(isCurrent()) view.innerHTML=`<a class="back" href="${back}">← ${fromToday?'回首頁':'回頻道列表'}</a><div class="empty">${escape(e.message)}</div>`;
     }
   }
-  return {bands,labels,channel,reset,remember,action,rating,reader,stopPreview,progress,
+  return {bands,labels,channel,reset,remember,action,listen,rating,reader,stopPreview,progress,
     retryTranscription:id=>request([id],true,false)};
 })();

@@ -79,6 +79,10 @@ body.home { --panel:#191c23; --bg:#101217; --fg:#f4f4f7; --accent:#ffd168; --mut
 .brand svg { width:35px; color:var(--accent); }
 .home .hbar .tabs { margin:0; flex:1; align-items:center; gap:clamp(8px,2.1vw,30px); }
 .home .tabs a { padding:23px 0; font-size:16px; }
+:lang(en) .home .hbar .tabs { gap:clamp(7px,1.35vw,26px); }
+:lang(en) .home .tabs a { font-size:15px; }
+@media(max-width:480px) { :lang(en) .brand { font-size:15px; gap:6px; } :lang(en) .brand svg { width:26px; } }
+@media(min-width:991px) and (max-width:1130px) { :lang(en) .brand { font-size:18px; gap:8px; } :lang(en) .home .tabs a { font-size:14px; } :lang(en) .home .hbar .tabs { gap:9px; } }
 .home .tabs a.on,.home .tabs a:hover { color:var(--accent); }
 .home .tabs a[data-tab="review"] { margin:0; }
 .home .zoom { margin:0 0 0 auto; }
@@ -208,6 +212,13 @@ body.home { --panel:#191c23; --bg:#101217; --fg:#f4f4f7; --accent:#ffd168; --mut
 .study .flash h2 { margin-bottom:16px; }
 .study .arena .flash h2:has(+button) { font-size:24px; }
 @media(max-width:355px) {
-  .controls .grp[title="練習"] { display:grid; grid-template-columns:1fr 1fr; }
+  .controls .grp[data-group="practice"] { display:grid; grid-template-columns:1fr 1fr; }
   .controls .grp > * { font-size:13px; }
 }
+
+/* AI 轉接程式沒有回應時才出現 */
+#bridgeBar { position:fixed; width:max-content; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; box-sizing:border-box;
+  display:flex; align-items:center; gap:14px; max-width:calc(100vw - 24px); padding:11px 16px; border-radius:12px;
+  background:#2a2620; border:1px solid #b79547; color:#f3ead6; font:500 15px/1.5 "Segoe UI",system-ui,sans-serif; box-shadow:0 6px 24px #0008; }
+#bridgeBar[hidden],#bridgeBar a[hidden] { display:none; }
+#bridgeBar a { flex:none; padding:6px 16px; border-radius:8px; background:#f5d180; color:#17171a; font-weight:600; text-decoration:none; }

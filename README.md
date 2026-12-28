@@ -10,7 +10,9 @@ required — the container works on CPU, with no NVIDIA driver or CUDA installed
 Transcription and translation both run on your own machine. Transcripts, audio and your
 saved words stay in `library/`; nothing is uploaded anywhere.
 
-![The shadowing page, one sentence at a time](docs/reader.png)
+![The shadowing page, one sentence at a time](docs/reader-en.png)
+
+![A brief of the whole episode, written by AI on request](docs/brief-en.png)
 
 ![Asking in Chinese and finding the English passage](docs/search.png)
 
@@ -18,8 +20,8 @@ The screenshots use the short story that ships with the app.
 
 ## What it does
 
-- **Shows and new episodes** — pulls show listings from Apple Podcasts. Press *開始轉錄*
-  (start transcribing) and faster-whisper transcribes the episode locally (small, CPU INT8).
+- **Shows and new episodes** — pulls show listings from Apple Podcasts. Press **Transcribe**
+  and faster-whisper transcribes the episode locally (small, CPU INT8).
   Difficulty rating for an episode is started by hand, never automatically.
 - **The shadowing page**
   - Sentence-by-sentence highlighting, single-sentence looping, pause at each paragraph.
@@ -27,10 +29,12 @@ The screenshots use the short story that ships with the app.
   - Side-by-side translation (Traditional Chinese, Taiwan).
   - Tap a word to save it; Shift-drag to select a phrase; paragraphs can be bookmarked too.
   - Saved words carry a KK phonetic transcription, an example sentence and 🔊 playback.
+- **Episode brief** — press a button for a connected summary of the whole episode in plain English, followed by
+  numbered takeaways that jump to that point in the audio. Saved after the first time. Needs the AI bridge below.
 - **Review book** — everything you saved, with the original audio clip for each sentence
   and a cover-the-translation self-test.
 - **Novels** — reads chapter `.txt` files from `novels/`. Read as text, or press
-  *轉成語音* to have Kokoro synthesize audio locally and shadow it like a podcast.
+  **Create audio** to have Kokoro synthesize audio locally and shadow it like a podcast.
 - **Search** — ask in English or Chinese and jump to the moment it was said. Keyword (BM25) and
   multilingual embeddings, merged and then reranked, all on your CPU in about four seconds, longer when the computer is busy. On
   40 questions kept aside from tuning, the right passage is in the top five for 27. See [evals/](evals/README.md) for what works and what does not.
@@ -42,6 +46,8 @@ The screenshots use the short story that ships with the app.
 There is also a daily review built on spaced repetition, a listening cloze exercise, an AI
 grammar breakdown for any sentence, and a game room with a logic puzzle and an AI
 conversation mission at four CEFR levels.
+
+The interface comes in English and Traditional Chinese. It follows your browser, and the EN/中文 button switches it. Learning notes written by AI (translations, grammar, difficulty) stay in Chinese. Terms are kept consistent by [docs/glossary.md](docs/glossary.md).
 
 ## Tests
 

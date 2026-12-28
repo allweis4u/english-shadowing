@@ -38,6 +38,7 @@ function fixture(episodes, checkedAt=midnight) {
     setTimeout(fn,ms){return state.timer={fn,ms};},
     clearTimeout(id){if(id===state.timer) delete state.timer;}
   };
+  context.I18n={locale:'zh-TW'};
   const api=vm.runInNewContext(source+'\nEpisodes',context);
   const open=from=>api.channel(1,'42',from);
   const select=filter=>nodes.availability.onclick({target:buttons[filter]});

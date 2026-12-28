@@ -58,7 +58,10 @@ four more transcripts than in the search results above, so the two are not direc
 - Quoting another passage is not always wrong. In most of those nine the quoted passage is next to the labelled one or
   makes the same point, but that is Claude's reading of them, not a person's.
 - No quote was made up in this run, so the check had nothing to remove. It is covered by unit tests instead.
-- The check proves the quote is real, not that the Chinese answer reads it correctly. Nobody has graded that yet.
+- After the prompt was changed to answer in the language of the question, the same 50 were run again on 2026-12-28. Labelled passage in the top five:
+  26 of 28 quoted it, 2 quoted another passage, 0 gave no answer. Not in the top five: 6 said there was no answer, 6 quoted another passage.
+  Subject never comes up: all 10 said so. Every answer was in the language of its question (25 of the 50 are English).
+- The check proves the quote is real, not that the answer reads it correctly. Nobody has graded that yet.
 
 ## What was tried
 

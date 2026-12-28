@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/i18n.en.js"></script>
+<script src="/i18n.js"></script>
 <title>找聽過的內容</title>
 <style>
 :root{color-scheme:dark;--bg:#0e0e10;--panel:#18181b;--fg:#e8e8ea;--muted:#a0a0a9;--border:#2f2f36;--accent:#f5c542}
@@ -12,6 +14,7 @@ a{color:inherit}
 [hidden]{display:none!important}
 .back{color:var(--muted);text-decoration:none;font-size:16px}
 .back:hover{color:var(--fg)}
+.lang{float:right;background:none;border:1px solid var(--border);border-radius:8px;color:var(--fg);font:inherit;font-size:14px;padding:4px 10px;cursor:pointer}
 h1{font-size:28px;line-height:1.35;margin:18px 0 8px;text-wrap:balance}
 h2{font-size:18px;margin:0 0 10px}
 .lead{margin:0 0 20px;color:var(--muted);max-width:38em}
@@ -54,7 +57,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:15px;width:max-conte
 @media(max-width:560px){h1{font-size:24px}form{flex-direction:column}#go{padding:11px}}
 </style>
 <main>
-  <a class="back" href="/">← 回首頁</a>
+  <a class="back" href="/">← 回首頁</a> <button class="lang" type="button" data-lang-switch></button>
   <h1>記得聽過，卻忘了是哪一集？</h1>
   <p class="lead">用中文或英文寫下你記得的內容，這裡會找出是哪一集、第幾分鐘講的，點一下就從那裡開始聽。不用記得原句，意思接近就可以。</p>
   <form id="form">

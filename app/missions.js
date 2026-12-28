@@ -161,7 +161,7 @@ const MissionGame = (() => {
             <div id="missionLog" role="log" aria-label="對話紀錄" tabindex="0">
               ${ai(m.opening)}
               ${turns.map((t,i) => user(t.user) + ai(t.reply) +
-                `<details ${ended && i===turns.length-1?'open':''}><summary>用語建議</summary>${esc(t.tip)}</details>`).join('')}
+                `<details ${ended && i===turns.length-1?'open':''}><summary>用語建議</summary><span data-content>${esc(t.tip)}</span></details>`).join('')}
               ${pending ? user(draft) + '<div class="mission-wait" role="status">AI 正在回覆…</div>' : ''}
             </div>
             ${ended ? `<div class="mission-result" role="status">

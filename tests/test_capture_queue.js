@@ -153,3 +153,43 @@ test('失敗的那一列按的是「移除」，而且不會送出重試', async
   assert.deepEqual(state.posts.map(p => p.method), ['DELETE']);
   assert.equal(panel.hidden, true);
 });
+
+test('音檔下載好就能先聽，下載中還沒有按鈕', async () => {
+  const {panel, refresh, Episodes} = fixture();
+  await refresh([{...job, state:'downloading', progress:.4}]);
+  assert.doesNotMatch(panel.innerHTML, /data-listen/);
+  await refresh([{...job, localAudio:'/audio/aaaaaaaaaaaa.mp3?v=1'}]);
+  assert.match(panel.innerHTML, /等待轉錄[\s\S]*data-listen="aaaaaaaaaaaa"/);
+  assert.match(Episodes.action({...job, state:'transcribing', localAudio:'x'}), /data-listen=/);
+});
+
+test('英文摘要：轉錄途中看節目簡介，轉錄好才請 AI 寫，收起再打開不重問', async () => {
+  const calls = [], replies = [], listeners = [];
+  const document = {activeElement:null, querySelectorAll:()=>[], querySelector:()=>null,
+    addEventListener:(_, listener) => listeners.push(listener)};
+  const Brief = vm.runInNewContext(read('episodes.js').split('const Episodes')[0] + ';Brief', {document, localStorage:{}, setTimeout:done => done(),
+    async fetch(url, {method}) { calls.push(method); return {ok:true, json:async()=>replies.shift()}; }});
+  const click = async (name, id) => {
+    listeners[0]({target:{closest:s => s === `button[data-${name}]` ? {dataset:{brief:id, briefRetry:id}} : null}});
+    for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve));
+  };
+  const id = job.id;
+  assert.match(Brief.html(id), /英文摘要 ▾/);
+  replies.push({state:'waiting', intro:'About <b>rain</b>'});
+  await click('brief', id);
+  assert.match(Brief.html(id, false), /▴[\s\S]*About &lt;b&gt;rain&lt;\/b&gt;[\s\S]*轉錄完成後/);
+  assert.deepEqual(calls, ['GET']);
+  assert.match(Brief.html(id), /英文摘要 ▾<\/button><\/div>/);   // 轉錄好了，舊的簡介收掉
+  replies.push({state:'idle'}, {state:'running'}, {state:'error', msg:'忙線中'});
+  await click('brief', id);
+  assert.deepEqual(calls, ['GET', 'GET', 'POST', 'GET']);
+  assert.match(Brief.html(id), /忙線中[\s\S]*重試/);
+  replies.push({state:'done', paragraphs:['Rain falls.', 'Then it stops.'], sections:[{start:65.2, title:'Wet', text:'Three'}, {start:null, title:'Dry', text:'Four'}]});
+  await click('brief-retry', id);
+  assert.match(Brief.html(id), /Rain falls\.<\/p><p lang="en">Then it stops\.[\s\S]*<b>Wet<\/b> Three<\/div><a [^>]*t=65\.2&play=1"[^>]*>▶ 1:05<\/a><\/li><li><div lang="en"><b>Dry<\/b> Four<\/div><\/li>/);
+  await click('brief', id);
+  assert.doesNotMatch(Brief.html(id), /Rain/);
+  await click('brief', id);
+  assert.match(Brief.html(id), /Rain/);
+  assert.equal(calls.length, 5);
+});

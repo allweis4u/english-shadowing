@@ -142,3 +142,31 @@ html[data-theme="light"] .news { --tone:#734190; }
   #availability { width:100%; gap:0; justify-content:space-between; }
   .channel #availability button { padding:7px 4px; }
 }
+
+/* 音檔下載好、還在等轉錄時的播放鈕 */
+.act .listen-now,#captureJobs .listen-now { background:var(--accent); color:#16171b; border-color:transparent; font-weight:600; }
+.act .listen-now,.channel .act .listen-now { margin:6px 0 6px 6px; }
+/* 英文摘要：擷取清單和內文頁共用 */
+.brief button { font:inherit; font-size:14px; color:var(--accent); background:transparent; border:0; padding:5px 0; cursor:pointer; }
+.brief button:hover { text-decoration:underline; }
+.brief-body { margin:2px 0 8px; padding:12px 16px; border-left:3px solid var(--accent); background:color-mix(in srgb,var(--fg) 5%,var(--panel)); border-radius:0 8px 8px 0; font-size:16px; line-height:1.65; overflow-wrap:anywhere; }
+.brief-body p { margin:0; }
+.brief-body p+p,.brief-text p+p { margin-top:12px; }
+.brief-points-title { margin:18px 0 8px; padding-top:16px; border-top:1px solid var(--border); color:var(--accent); font-size:17px; }
+.brief-points { list-style:none; counter-reset:point; margin:0; padding:0; }
+.brief-points li { counter-increment:point; display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:4px 8px; margin-top:12px; }
+.brief-points li:before { content:counter(point,decimal-leading-zero); color:var(--accent); font-weight:600; font-size:.88em; line-height:1.9; }
+.brief-points a { color:var(--accent); font-size:.88em; line-height:1.9; font-variant-numeric:tabular-nums; text-decoration:none; white-space:nowrap; }
+.brief-points a:hover { text-decoration:underline; }
+.brief-note { color:var(--muted); font-size:14px; }
+.brief-body p+.brief-note,.brief-text p+.brief-note { margin-top:6px; }
+.brief-note.bad { color:#ffb898; }
+.ep:has(.brief-body),.capture-job:has(.brief-body) { align-items:start; }
+.brief-dialog { width:min(740px,94vw); }
+.brief-dialog .heading strong { display:flex; align-items:center; gap:8px; color:var(--accent); font-size:18px; }
+.brief-dialog .heading svg { width:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; }
+.brief-page { padding:22px 30px 30px; font-size:calc(18px * var(--z,1)); line-height:1.65; overflow-wrap:anywhere; }
+.brief-page h2 { margin:0 0 14px; font-size:1.4em; line-height:1.35; }
+.brief-text p { margin:0; }
+.brief-text .brief-points-title { font-size:1.06em; }
+@media(max-width:620px) { .brief-page { padding:16px 18px 24px; font-size:calc(17px * var(--z,1)); } }

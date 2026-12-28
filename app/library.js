@@ -188,6 +188,13 @@ const LibraryPlayer = (() => {
   window.addEventListener('pagehide', () => { save(true); audio.pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
   document.addEventListener('click', event => {
+    const early = event.target.closest('button[data-listen]');
+    if (early) {
+      const {listen:id, title, duration} = early.dataset;
+      if (current?.id === id) togglePlayback();
+      else select({id, title, duration:Number(duration), pos:Number(localStorage['pos-'+id]) || 0, early:true},true);
+      return;
+    }
     const row = event.target.closest('button[data-lib-play]');
     if (row) {
       const e = queue.find(e=>e.id===row.dataset.libPlay);
@@ -210,7 +217,13 @@ const LibraryPlayer = (() => {
     queue = episodes;
     query = filter;
     const match = queue.find(e => e.id === current?.id);
-    if (match) current = match;
+    if (match) {
+      // 先聽的那集轉錄好了：播放不中斷，只補上字幕。
+      if (current.early) fetch('/api/playback/'+match.id).then(r => r.json()).then(data => {
+        if (current?.id === match.id && ready) captions.setTrack(data.segments || [], match.duration);
+      }).catch(()=>{});
+      current = match;
+    }
     if (!started && !match) {
       if (queue.length) return select(queue[0],false);
       clear();
@@ -236,8 +249,8 @@ const CaptureQueue = (() => {
     const progress = failed || job.state === 'queued' ? '' :
       `<progress aria-label="${title} ${label}" max="100" ${!pct && job.state === 'downloading' ? '' : 'value="'+pct+'"'}></progress>`;
     return `<article class="capture-job${failed ? ' failed' : ''}">
-      <div><strong>${title}</strong><small>${esc(job.show)}</small></div>
-      <div class="capture-state">${label}${failed ? `<button data-retry-job="${esc(job.id)}">重試轉錄</button>` : ''}<button
+      <div><strong>${title}</strong><small>${esc(job.show)}</small>${Brief.html(job.id, false)}</div>
+      <div class="capture-state">${label}${Episodes.listen(job)}${failed ? `<button data-retry-job="${esc(job.id)}">重試轉錄</button>` : ''}<button
         data-cancel-job="${esc(job.id)}">${failed ? '移除' : '取消'}</button></div>
       ${progress}</article>`;
   }

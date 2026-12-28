@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.en.js"></script>
+<script src="/i18n.js"></script>
 <title>{{TITLE}}</title>
 <style>
   :root { color-scheme: dark; }
@@ -85,7 +87,7 @@
   p.para { scroll-margin-top: 150px; }
   p.para.past { color: var(--past); }
   /* 小說閱讀模式：同一頁，不放語音 */
-  body.read #audio, body.read .grp[title="播放"], body.read .grp[title="練習"], body.read p.para .ts, body.read #locate { display: none !important; }
+  body.read #audio, body.read [data-group="play"], body.read [data-group="practice"], body.read p.para .ts, body.read #locate { display: none !important; }
   body.read p.para.cur, body.read p.para.past { background: none; border-left-color: transparent; color: var(--fg); }
   h1 button.chnav { background: none; cursor: pointer; font-family: inherit; line-height: inherit; }
   h1 button.chnav:disabled { opacity: .6; cursor: default; }
@@ -196,7 +198,7 @@
     <div class="head"><img class="art" src="{{ART}}" alt="" onerror="this.remove()"><h1><a href="{{HOME}}" class="home">← 首頁</a> {{TITLE}} <small>· {{SHOW}}</small>{{NAV}} <span class="zhnote" id="zhnote" hidden></span></h1></div>
     <audio id="audio" controls preload="metadata" src="{{AUDIO}}"></audio>
     <div class="controls">
-      <div class="grp" title="播放">
+      <div class="grp" data-group="play" title="播放">
         <button id="back" title="倒退 5 秒（←）">⟲ 5s</button>
         <button id="fwd" title="快轉 5 秒（→）">5s ⟳</button>
         <select id="rate" title="播放速度">
@@ -205,7 +207,7 @@
         </select>
         <button id="captions" type="button" aria-pressed="false" title="在浮窗播放、暫停、快轉或倒退 30 秒，拖曳時間軸可跳到指定位置。按住字幕可拖曳，↙ 回到左下角。" hidden>桌面字幕</button>
       </div>
-      <div class="grp" title="練習">
+      <div class="grp" data-group="practice" title="練習">
         <button id="loop" title="重複播放目前這段（R）">🔁 單句循環</button>
         <button id="autopause" title="每段播完自動暫停，按空白鍵繼續（P）">⏸ 每段暫停</button>
         <button id="practice">聽力填空</button>
@@ -217,8 +219,10 @@
         <button id="smaller" title="整個網站的字小一點">A−</button>
         <button id="bigger" title="整個網站的字大一點">A+</button>
         <button id="theme" title="切換淺色">☀</button>
+        <button data-lang-switch></button>
         <button id="helpbtn" title="快捷鍵與操作說明">?</button>
       </div>
+      <button id="briefbtn" class="vt" hidden>英文摘要</button>
       <button id="vtoggle" class="vt" title="開關右側複習本">📒 <span id="vcount2">0</span></button>
     </div>
     <div id="captionStatus" role="status"></div>
@@ -350,6 +354,7 @@ window.TRANSCRIPT = {{DATA}};
 
   // ---- sync ----
   function seek(t) { audio.currentTime = Math.max(0, t); onJump(); if (audio.paused) audio.play(); }
+  if ($('episode-rating')) Brief.reader($('briefbtn'), '{{KEY}}', {{TITLE_JSON}}, seek);   // 小說沒有摘要
   textEl.addEventListener('click', e => {
     const w = e.target.closest('.w');
     if (w) return e.shiftKey ? seek(starts[+w.dataset.i] + 0.01) : toggleWord(+w.dataset.i);
@@ -833,5 +838,6 @@ window.TRANSCRIPT = {{DATA}};
   });
 })();
 </script>
+<script src="/bridge.js"></script>
 </body>
 </html>

@@ -86,8 +86,8 @@ const Study = (() => {
         ${v.clip?'<button id="replay">▶ 播放原句</button>':''}
         <a class="ghost" href="/ep/${esc(v.ep)}?t=${Number(v.t)||0}">回到原文</a></div>
         <button id="reveal" class="primary">顯示解答</button><div id="answer" hidden>
-        <div class="answer-box"><strong>${esc(def.zh||v.zh||(recall?sentence:'尚無中文解釋，可查看原句解析'))}</strong> ${esc(v.kk||'')}
-        <div>${esc(def.en||'')}</div>${(def.ex||[]).map(x=>`<p>${esc(x.en)}<br>${esc(x.zh)}</p>`).join('')}
+        <div class="answer-box">${def.zh||v.zh||recall?`<strong data-content>${esc(def.zh||v.zh||sentence)}</strong>`:'<strong>尚無中文解釋，可查看原句解析</strong>'} ${esc(v.kk||'')}
+        <div>${esc(def.en||'')}</div>${(def.ex||[]).map(x=>`<p>${esc(x.en)}<br><span data-content>${esc(x.zh)}</span></p>`).join('')}
         ${sentence?'<button id="syntax">AI 文法解析</button>':''}</div>
         <div class="grades">${['again','hard','good'].map((grade,i)=>`<button data-grade="${grade}">${['忘記了','不太熟','記得'][i]}<small>${card.intervals[i]} 天後</small></button>`).join('')}</div></div>
         <p id="feedback" role="status"></p>`);
@@ -337,25 +337,25 @@ const Study = (() => {
   function calendar(d) {
     const [year,month,today]=d.day.split('-').map(Number);
     const start=new Date(year,month-1,1).getDay(), last=new Date(year,month,0).getDate();
-    let days=[...'日一二三四五六'].map(s=>`<small>${s}</small>`).join('')+'<span></span>'.repeat(start);
+    const date=(options,when)=>when.toLocaleDateString(I18n.locale,options);
+    let days=Array.from({length:7},(_,i)=>`<small>${date({weekday:'narrow'},new Date(2023,0,i+1))}</small>`).join('')+'<span></span>'.repeat(start);
     for(let i=1;i<=last;i++) {
       const key=d.day.slice(0,8)+String(i).padStart(2,'0'), info=d.history[key];
       days+=`<button class="${i===today?'now ':''}${info?'active':''}" data-date="${key}" ${i>today?'disabled':''}>${i}</button>`;
     }
-    return `<div class="calendar panel"><div class="round"><h2>學習日曆</h2><span>${year} 年 ${month} 月</span></div><div class="days">${days}</div><small id="daydata"></small></div>`;
+    return `<div class="calendar panel"><div class="round"><h2>學習日曆</h2><span>${date({year:'numeric',month:'long'},new Date(year,month-1,1))}</span></div><div class="days">${days}</div><small id="daydata"></small></div>`;
   }
   function dashboard(my,d) {
     const active=d.history[d.day]||{}, minutes=Math.floor((active.seconds||0)/60);
     const ongoing=d.sources.filter(x=>x.pos>0 && x.pos<x.duration*.97);
     const current=ongoing[0]||d.sources[0];
     const intro=current.id===d.sample;
-    const month=+d.day.slice(5,7),day=+d.day.slice(-2);
     const challenge=(type,name,num,total,href)=>`<a class="task ${type}" href="#${href}">
       <span class="symbol">${icon(type)}</span><div><strong>${name}</strong><progress value="${Math.min(num,total)}" max="${total}"></progress></div>
       <span>${Math.min(total,num)} / ${total}</span>${icon('arrow')}</a>`;
     const levels=Object.entries(Episodes.bands);
     $('view').innerHTML=`<div class="study dashboard">
-      <div class="intro"><h2>今日學習</h2><span>${month} 月 ${day} 日　星期${'日一二三四五六'[new Date(d.day+'T12:00:00').getDay()]}</span>
+      <div class="intro"><h2>今日學習</h2><span>${new Date(d.day+'T12:00:00').toLocaleDateString(I18n.locale,{month:'long',day:'numeric',weekday:'long'})}</span>
       <div class="metrics"><span>${icon('flame')} 連續 <b>${d.streak}</b> 天</span><span>${icon('clock')} 收聽 <b>${minutes}</b> 分鐘</span><span>${icon('cards')} 待複習 <b>${d.due}</b> 張</span></div></div>
       <div class="dashboard-row">
         <section class="hero ${intro?'sample':''}">
@@ -369,7 +369,7 @@ const Study = (() => {
           </div>
         </section>
         <section class="panel challenges">
-          <div class="round"><h2>每日挑戰</h2><small>${active.score||0} 分</small></div>
+          <div class="round"><h2>每日挑戰</h2><small>得分 ${active.score||0}</small></div>
           ${challenge('listen','聽力填空',d.modes.listen?.total||0,5,'listen/'+current.id)}
           ${challenge('cards','每日複習',active.reviews||0,Math.min(10,d.due+(active.reviews||0))||10,'daily')}
           <small>${d.saved?`已收藏 ${d.saved} 項，今天還有 ${d.due} 張待複習。`:'點選逐字稿中的單字，就能加入複習。'}</small>

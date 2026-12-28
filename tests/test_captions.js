@@ -21,7 +21,7 @@ function player(segments = sample.segments) {
   };
   const status = {}, window = new EventTarget();
   let timer, now = 0;
-  const captions = vm.runInNewContext(script + '\nDesktopCaptions', {
+  const captions = vm.runInNewContext(script + '\nDesktopCaptions', {I18n:{t:s => s},
     window, crypto: webcrypto, AbortSignal, performance:{now:()=>now},
     setInterval(callback, ms) { timer = {callback, ms}; return timer; },
     clearInterval() { timer = null; },

@@ -187,7 +187,11 @@ class CaptionWindow:
         api.SetProcessDPIAware()
         root = self.root = tk.Tk()
         root.withdraw()
-        root.title("跟讀桌面字幕")
+        # 浮窗跟著 Windows 的顯示語言，不跟網頁：它在瀏覽器外面，同時可能開著兩種語言的分頁
+        chinese = c.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff == 4
+        self.play, self.pause = ("▶  播放", "Ⅱ  暫停") if chinese else ("▶  Play", "Ⅱ  Pause")
+        seconds = "秒" if chinese else "s"
+        root.title("跟讀桌面字幕" if chinese else "Desktop captions")
         root.overrideredirect(True)
         root.attributes("-topmost", True, "-toolwindow", True, "-alpha", 0.96)
         root.configure(bg="#19191f", highlightbackground="#45454f", highlightthickness=1)
@@ -204,9 +208,9 @@ class CaptionWindow:
             btn.pack(side="left", padx=p(2))
             return btn
 
-        self.rewind = control("−30 秒", "rewind")
-        self.playback = control("▶  播放")
-        self.forward = control("+30 秒", "forward")
+        self.rewind = control(f"−30 {seconds}", "rewind")
+        self.playback = control(self.play)
+        self.forward = control(f"+30 {seconds}", "forward")
         self.line = tk.Label(root, bg=root["bg"], fg="#fafafc", anchor="w", justify="left",
                              wraplength=p(414), padx=0, pady=0)
         self.line.pack(fill="x", padx=p(16), pady=(p(3), p(2)))
@@ -321,7 +325,7 @@ class CaptionWindow:
         self.on_playback("seek", self.offset)
 
     def show(self, text, playing):
-        self.playback.configure(text="Ⅱ  暫停" if playing else "▶  播放",
+        self.playback.configure(text=self.pause if playing else self.play,
                                 bg="#35353e" if playing else "#f5c542",
                                 fg="#f5c542" if playing else "#19191f")
         self.line.configure(text=text)

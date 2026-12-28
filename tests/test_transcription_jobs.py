@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 with patch("os.makedirs"):
     from app import server
@@ -22,7 +22,7 @@ class TranscriptionJobTests(unittest.TestCase):
         self.pool, self.analyzer = Mock(), Mock()
         mocks = patch.multiple(
             server, LIB=root, TMP=root / "tmp", AUDIO_DIR=root / "audio", jobs={},
-            _transcription_sources={}, _known=sources, _transcriptions=self.pool,
+            _transcription_sources={}, _known=sources, _transcriptions=self.pool, _downloads=Mock(),
             analyzer=self.analyzer, episode_status=Mock(return_value={}))
         mocks.start()
         self.addCleanup(mocks.stop)
@@ -102,7 +102,7 @@ class CancelTests(unittest.TestCase):
                                   duration=80, desc="", audio="https://example.invalid/t.mp3")}
         mocks = patch.multiple(
             server, LIB=self.root, TMP=self.root / "tmp", AUDIO_DIR=self.root / "audio", jobs={},
-            _transcription_sources={}, _known=sources, _transcriptions=Mock(),
+            _transcription_sources={}, _known=sources, _transcriptions=Mock(), _downloads=Mock(),
             analyzer=Mock(), episode_status=Mock(return_value={}))
         mocks.start()
         self.addCleanup(mocks.stop)
@@ -149,7 +149,8 @@ class CancelTests(unittest.TestCase):
                 yield Mock(start=start, end=start + 1, text="hi", words=[])
 
         model.transcribe.return_value = (segments(), None)
-        with patch.object(server, "_download"), patch.object(server, "_decode", return_value=[0] * 16000), \
+        with patch.object(server, "_download", lambda url, path, job: Path(path).touch()), \
+                patch.object(server, "_decode", return_value=[0] * 16000), \
                 patch.object(server, "_load_model", return_value=model), patch.object(server, "llm_unload"):
             server.process(self.eid)
         self.assertEqual(server.jobs, {})
@@ -167,3 +168,75 @@ class CancelTests(unittest.TestCase):
         self.assertFalse(server.cancel_transcription(self.eid))
         server.jobs[self.eid] = {"state": "done", "progress": 1}
         self.assertFalse(server.cancel_transcription(self.eid))
+
+
+class ListenEarlyTests(unittest.TestCase):
+    setUp = CancelTests.setUp
+
+    def download(self, url, path, job):
+        self.assertEqual(server.early_audio(self.eid), "")   # 下載到一半不能播
+        Path(path).write_bytes(b"sound")
+
+    def get(self, path):
+        handler = object.__new__(server.Handler)
+        handler.path = path
+        handler._send = Mock()
+        handler.do_GET()
+        return handler._send.call_args.args
+
+    def test_audio_is_playable_while_an_earlier_episode_is_still_transcribing(self):
+        server.prepare_episode(self.eid)
+        server._downloads.submit.assert_called_once_with(server.prefetch, self.eid)
+        self.assertEqual(self.get("/api/playback/" + self.eid)[0], 404)
+        with patch.object(server, "_download", self.download):
+            server.prefetch(self.eid)
+        row = server.transcription_jobs()[0]
+        self.assertEqual(row["state"], "queued")
+        code, body = self.get("/api/playback/" + self.eid)
+        self.assertEqual((code, body), (200, {"audio": row["localAudio"], "segments": []}))
+        self.assertEqual(Path(server.media_path(self.eid + ".mp3")).read_bytes(), b"sound")
+
+    def test_transcription_reuses_the_download_and_keeps_the_address_working(self):
+        server.prepare_episode(self.eid)
+        with patch.object(server, "_download", self.download):
+            server.prefetch(self.eid)
+        model = Mock()
+        model.transcribe.return_value = ([], None)
+        with patch.object(server, "_download") as again, patch.object(server, "_decode", return_value=[0]), \
+                patch.object(server, "_load_model", return_value=model), patch.object(server, "llm_unload"):
+            server.process(self.eid)
+        again.assert_not_called()
+        self.assertEqual(server.jobs[self.eid]["state"], "done")
+        self.assertEqual(Path(server.media_path(self.eid + ".mp3")), self.root / "audio" / (self.eid + ".mp3"))
+
+    def test_failed_prefetch_waits_for_its_turn_and_failed_transcription_stays_playable(self):
+        server.prepare_episode(self.eid)
+        with patch.object(server, "_download", side_effect=OSError("boom")):
+            server.prefetch(self.eid)
+        self.assertEqual(server.jobs[self.eid]["state"], "queued")
+        with patch.object(server, "_download", self.download), patch.object(server, "_decode", side_effect=OSError("bad")):
+            server.process(self.eid)
+        self.assertEqual(server.jobs[self.eid]["state"], "error")
+        self.assertTrue(server.transcription_jobs()[0]["localAudio"])
+        server.cancel_transcription(self.eid)
+        self.assertEqual(list((self.root / "tmp").iterdir()), [])
+
+    def test_cancelled_waiting_episode_disappears_and_can_be_asked_for_again(self):
+        server.prepare_episode(self.eid)
+        server.cancel_transcription(self.eid)
+        self.assertEqual(server.transcription_jobs(), [])
+        server.prepare_episode(self.eid)
+        self.assertEqual(server.transcription_jobs()[0]["state"], "queued")
+        self.assertEqual(server._transcriptions.submit.call_count, 1)
+
+
+class BridgeStateTests(unittest.TestCase):
+    def test_page_is_told_when_the_windows_helper_is_not_answering(self):
+        with patch.object(server, "CODEX_BRIDGE", ""):
+            self.assertEqual(server.bridge_state(), "unused")
+        with patch.object(server, "CODEX_BRIDGE", "http://bridge.invalid"), \
+                patch("urllib.request.urlopen", side_effect=OSError):
+            self.assertEqual(server.bridge_state(), "down")
+        with patch.object(server, "CODEX_BRIDGE", "http://bridge.invalid"), \
+                patch("urllib.request.urlopen", return_value=MagicMock()):
+            self.assertEqual(server.bridge_state(), "up")

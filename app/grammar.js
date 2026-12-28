@@ -41,8 +41,9 @@ function showGrammar(text) {
   modal.onclick = e => { if (e.target === modal) modal.close(); };
   modal.showModal();
   const body = modal.querySelector('.grammar-body');
-  function add(tag, value) {
+  function add(tag, value, content = false) {
     const el = document.createElement(tag);
+    if (content) el.dataset.content = '';   // AI 寫的中文解說不跟著介面換語言
     el.textContent = value;
     body.append(el);
     return el;
@@ -65,11 +66,11 @@ function showGrammar(text) {
       const d = await studyPost('grammar',{sentence});
       if (!pending.isConnected) return;
       pending.remove();
-      add('p',d.translation);
+      add('p',d.translation,true);
       for (const [title,k] of [['句子結構','structure'],['實用句型','pattern'],['用法提醒','tip'],['換個情境練習','example']]) {
-        add('h3',title); add('p',d[k]);
+        add('h3',title); add('p',d[k],true);
       }
-      add('p',d.example_zh);
+      add('p',d.example_zh,true);
     } catch (e) {
       if (!pending.isConnected) return;
       pending.textContent = e.message;

@@ -41,7 +41,7 @@ const DesktopCaptions = (() => {
 
   function attach(audio, button, status, segments, findIdx) {
     let lines, current, heartbeat, busy = false, revision = 0, trackDuration = 0;
-    const reconnecting = '桌面字幕連線中斷，正在自動重連…';
+    const reconnecting = I18n.t('桌面字幕連線中斷，正在自動重連…');   // 後面會拿來比對，要先翻好
     button.hidden = false;
     button.disabled = !segments;
     function reset() {

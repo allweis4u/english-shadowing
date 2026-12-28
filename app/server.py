@@ -14,9 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 if __package__:
-    from . import answer, study, difficulty, desktop_captions, missions
+    from . import answer, brief, study, difficulty, desktop_captions, missions
 else:
-    import answer, study, difficulty, desktop_captions, missions
+    import answer, brief, study, difficulty, desktop_captions, missions
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
@@ -55,6 +55,7 @@ def db_init():
         """)
         study.init(con)
         difficulty.init(con)
+        brief.init(con)
     _migrate_json()
 
 def _migrate_json():
@@ -368,22 +369,26 @@ def parse_chapters(desc):
 # ---------------------------------------------------------------- 轉錄
 jobs = {}            # id -> {"state": queued|downloading|transcribing|done|error, "progress": 0..1, "msg": ...}
 _transcriptions = ThreadPoolExecutor(max_workers=1)  # 依照選集順序，一次只轉一集
+_downloads = ThreadPoolExecutor(max_workers=1)       # 下載不排在轉錄後面：音檔到了就能先聽
+_download_lock = threading.Lock()                    # 一次只下載一集，也避免同一集被兩邊各抓一次
 _submit_lock = threading.RLock()
 _transcription_sources = {}  # 只有尚未完成的 Podcast，排隊時保留來源，避免頻道刷新換掉音檔
 _model = None
 
 def transcription_jobs():
-    priority = {"downloading": 0, "transcribing": 0, "queued": 1, "error": 2}
+    priority = {"transcribing": 0, "downloading": 1, "queued": 2, "error": 3}
     rows = []
     with _submit_lock:
         for eid, meta in _transcription_sources.items():
             job = jobs.get(eid, {}).copy()
             state = job.get("state")
-            if state not in priority:
-                continue
+            if state not in priority or (job.get("cancel") and state == "queued"):
+                continue   # 取消後還沒輪到收尾的，不必繼續留在畫面上
             row = {key: meta.get(key, "") for key in ("title", "show", "art", "pub")}
             row.update(id=eid, duration=meta.get("duration") or 0, state=state,
                        progress=min(1, max(0, job.get("progress", 0))))
+            if early := early_audio(eid):
+                row["localAudio"] = early
             if state == "error":
                 # 下載或解碼例外可能包含帶憑證的網址或本機檔案路徑。
                 row["msg"] = "音檔下載或轉錄失敗，請重試。"
@@ -425,18 +430,49 @@ def _download(url, dest, job):
             f.write(b); got += len(b)
             if total: job["progress"] = got / total
 
+def drop_early_audio(eid):
+    for path in glob.glob(os.path.join(TMP, eid + ".*")): os.remove(path)
+
+def early_audio(eid):
+    """已下載、還沒轉錄完的音檔網址。版本參數避免重新下載後，瀏覽器仍播放快取的舊檔。"""
+    name = jobs.get(eid, {}).get("file")
+    try: return f"/audio/{name}?v={os.stat(media_path(name)).st_mtime_ns}" if name else ""
+    except OSError: return ""
+
+def fetch_audio(eid):
+    job = jobs[eid]
+    meta = _transcription_sources.get(eid) or _known[eid]
+    with _download_lock:
+        if job.get("cancel"): raise Cancelled()   # 還在佇列裡就被取消的，不必下載
+        if job.get("file") or job["state"] != "queued": return
+        ext = os.path.splitext(urlparse(meta["audio"]).path)[1].lower()
+        name = eid + (ext if ext in AUDIO_EXT else ".mp3")
+        part = os.path.join(TMP, eid + ".audio")
+        job.update(state="downloading", progress=0)
+        try:
+            drop_early_audio(eid)
+            _download(meta["audio"], part, job)
+            os.replace(part, os.path.join(TMP, name))   # 整檔到齊才換名，不會播到半截
+            job["file"] = name
+        finally:
+            if os.path.exists(part): os.remove(part)
+            job.update(state="queued", progress=0)
+
+def prefetch(eid):
+    """趁前面的集數還在轉錄時先下載。失敗不算數，輪到這一集時 process() 會再試一次。"""
+    try: fetch_audio(eid)
+    except Exception as e: print("預先下載沒有成功，輪到轉錄時再試:", type(e).__name__, flush=True)
+
 def process(eid, analyze=False):
     meta = _transcription_sources.get(eid) or _known[eid]
     job = jobs[eid]
-    tmp = os.path.join(TMP, eid + ".audio")
-    ext = os.path.splitext(urlparse(meta["audio"]).path)[1].lower()
-    ext = ext if ext in AUDIO_EXT else ".mp3"
     try:
         if job.get("cancel"): raise Cancelled()   # 還在佇列裡就被取消的，輪到它時直接收工
-        job.update(state="downloading", progress=0)
-        _download(meta["audio"], tmp, job)
+        fetch_audio(eid)
+        name = job["file"]
+        early = os.path.join(TMP, name)
         job.update(state="transcribing", progress=0)
-        pcm = _decode(tmp)
+        pcm = _decode(early)
         if job.get("cancel"): raise Cancelled()   # 解碼中途停不下來，解完再看一次
         dur = len(pcm) / 16000
         with _llm_lock:   # 顯示卡輪流用：先把本機翻譯模型卸下，轉錄期間翻譯等一下
@@ -452,9 +488,9 @@ def process(eid, analyze=False):
         # 保留轉錄用的這份音檔：這類節目每次下載插入的廣告不同，重抓網址會對不上逐字稿
         os.makedirs(AUDIO_DIR, exist_ok=True)
         for old in glob.glob(os.path.join(AUDIO_DIR, eid + ".*")): os.remove(old)
-        os.replace(tmp, os.path.join(AUDIO_DIR, eid + ext))
+        os.replace(early, os.path.join(AUDIO_DIR, name))   # 正在先聽的人網址不變，不會中斷
         data = {"id": eid, "title": meta["title"], "show": meta["show"], "channel": meta.get("channel"), "pub": meta["pub"],
-                "audio": meta["audio"], "audio_file": eid + ext, "art": meta.get("art", ""),
+                "audio": meta["audio"], "audio_file": name, "art": meta.get("art", ""),
                 "chapters": parse_chapters(meta.get("desc")) or meta.get("chapters") or [],
                 "duration": dur, "segments": res}
         output = os.path.join(TMP, eid + ".json")
@@ -463,20 +499,19 @@ def process(eid, analyze=False):
         os.replace(output, transcript_path(eid))
         job.update(state="done", progress=1)
     except Cancelled:
-        # 取消的工作整列從清單消失，不留「失敗」讓人以為要重試。暫存檔由 finally 清掉。
+        # 取消的工作整列從清單消失，不留「失敗」讓人以為要重試。
+        drop_early_audio(eid)
         with _submit_lock:
             _transcription_sources.pop(eid, None)
             jobs.pop(eid, None)
     except Exception as e:
-        job.update(state="error", msg=str(e))
+        job.update(state="error", msg=str(e))   # 已下載的音檔留著，轉錄失敗也還能聽
     else:
         with _submit_lock:
             _transcription_sources.pop(eid, None)
         # 批次分析勾選到未轉錄的集數時，先轉錄再執行使用者指定的評級。
         if analyze:
             analyzer.request(eid)
-    finally:
-        if os.path.exists(tmp): os.remove(tmp)
 
 # ---------------------------------------------------------------- 頁面
 AUDIO_DIR = os.environ.get("AUDIO_DIR") or os.path.join(LIB, "audio")
@@ -486,7 +521,12 @@ AUDIO_EXT = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".a
 SAMPLE = "a11000000001"
 
 def media_path(name):
-    return os.path.join(APP, "sample", name) if name == SAMPLE + ".mp3" else os.path.join(AUDIO_DIR, name)
+    if name == SAMPLE + ".mp3": return os.path.join(APP, "sample", name)
+    path, early = os.path.join(AUDIO_DIR, name), os.path.join(TMP, name)
+    # 還沒轉錄完的音檔放在 TMP；下載到一半的副檔名是 .audio，不在可播放的類型裡。
+    if os.path.splitext(name)[1].lower() in AUDIO_EXT and not os.path.isfile(path) and os.path.isfile(early):
+        return early
+    return path
 
 def transcript_path(eid):
     return os.path.join(APP, "sample", eid + ".json") if eid == SAMPLE else os.path.join(LIB, eid + ".json")
@@ -666,7 +706,7 @@ def render_reader(eid, read=False):
                .replace("{{AUDIO}}", "" if read else html.escape(audio_url(d), quote=True))
                .replace("{{MODE}}", "read" if read else "listen")
                .replace("{{CHAPTERS}}", js(d.get("chapters") or []))
-               .replace("{{KEY}}", eid)
+               .replace("{{KEY}}", eid).replace("{{TITLE_JSON}}", js(d["title"]))
                .replace("{{POS}}", json.dumps(progress_get(eid)))
                .replace("{{DATA}}", js({"segments": d["segments"]})))
 
@@ -938,7 +978,14 @@ def bridge_post(path, body, timeout):
             raise EngineUnavailable(json.load(e).get("error", "本機轉接程式無法使用")) from e
         raise EngineUnavailable(f"轉接程式回應 HTTP {e.code}") from e
     except OSError as e:
-        raise EngineUnavailable("請啟動 codex_bridge.bat 後再試。") from e
+        raise EngineUnavailable("AI 功能沒有啟動，請按頁面下方的「啟動」後再試。") from e
+
+def bridge_state():
+    """給網頁決定要不要顯示啟動按鈕：unused 沒設定、up 正常、down 沒有回應。"""
+    if not CODEX_BRIDGE: return "unused"
+    try:
+        with urllib.request.urlopen(CODEX_BRIDGE + "/health", timeout=3): return "up"
+    except OSError: return "down"
 
 def codex_run(task, items, timeout=600):
     result = bridge_post("/run", {"task": task, "items": items}, timeout + 30)["items"]
@@ -946,6 +993,27 @@ def codex_run(task, items, timeout=600):
     return result
 
 analyzer = difficulty.Analyzer(db, transcript_path, codex_run)
+
+def write_brief(items):
+    old = "AI 轉接程式還是舊版，重新開機或重新啟動它之後就能寫摘要。"
+    try:
+        result = codex_run("brief", items, 420)
+        if isinstance(result[0], dict) and "overview" in result[0]: raise EngineUnavailable(old)
+        return result
+    except ValueError as e:
+        # 舊的轉接程式不認得這項工作，回的也是格式錯誤，要分開講才知道該怎麼辦
+        with urllib.request.urlopen(CODEX_BRIDGE + "/health", timeout=3) as r:
+            if not json.load(r).get("brief"):
+                raise EngineUnavailable(old) from e
+        raise
+
+briefs = brief.Briefs(db, transcript_path, write_brief)
+
+def brief_status(eid):
+    """轉錄好的回摘要；還沒好的先給節目自己寫的簡介。"""
+    if os.path.isfile(transcript_path(eid)): return briefs.get(eid)
+    meta = _transcription_sources.get(eid)
+    return {"state": "waiting", "intro": episode_intro(meta.get("desc"))} if meta else None
 
 def episode_status(eid):
     job = jobs.get(eid, {}).copy()
@@ -959,7 +1027,8 @@ def episode_status(eid):
             if meta:
                 job.update(localAudio=audio_url(meta), duration=meta["duration"])
         except (OSError, KeyError, ValueError, TypeError): pass
-    elif job.get("state") == "done": job = {}
+    elif job.get("state") == "done" or (job.get("cancel") and job.get("state") == "queued"): job = {}
+    elif early := early_audio(eid): job["localAudio"] = early
     return {**job, "done":done, "difficulty":rating}
 
 def episode_ids(ids):
@@ -1103,6 +1172,7 @@ def cancel_transcription(eid):
         if state == "error":        # 已經停了，只是還留在清單上占位
             _transcription_sources.pop(eid, None)
             jobs.pop(eid, None)
+            drop_early_audio(eid)
             return True
         if state not in ("queued", "downloading", "transcribing"):
             return False
@@ -1128,7 +1198,7 @@ def delete_episode(eid):
     for name in glob.glob(os.path.join(AUDIO_DIR, eid + ".*")):
         os.remove(name)
     with db() as con:
-        for table in ("translations", "translation_meta", "progress", "episode_difficulty"):
+        for table in ("translations", "translation_meta", "progress", "episode_difficulty", "episode_brief"):
             con.execute(f"DELETE FROM {table} WHERE ep=?", (eid,))
     _source_info.cache_clear()
     return {"ok": True}
@@ -1207,7 +1277,10 @@ def prepare_episode(eid, analyze=False):
             previous = _transcription_sources.pop(eid, None)
             _transcription_sources[eid] = _known.get(eid, previous).copy()
             jobs[eid] = {"state":"queued", "progress":0}
+            _downloads.submit(prefetch, eid)
             _transcriptions.submit(process, eid, analyze)
+        elif jobs[eid]["state"] == "queued" and jobs[eid].pop("cancel", None):
+            _downloads.submit(prefetch, eid)   # 取消後又反悔：原本的順位還在，接著用
     return episode_status(eid)
 
 def codex_translate(texts):
@@ -1329,7 +1402,7 @@ def translate_job(eid, paras):
             else: left += batch
         todo = left
         if todo:
-            hint = "請確認轉接程式（codex_bridge.bat）或 Ollama 已啟動。" if OLLAMA else "請開啟 codex_bridge.bat 後再按重新翻譯。"
+            hint = "請確認 AI 功能或 Ollama 已啟動。" if OLLAMA else "請按頁面下方的「啟動」，再按重新翻譯。"
             raise RuntimeError(f"還有 {len(todo)} 段沒翻到。{errors[0] if errors else hint}")
         order = [e for e in ("claude", "qwen", "gemma") if e in engines]
         data = {"engine": "+".join(order), "paras": out}
@@ -1658,7 +1731,7 @@ class Handler(BaseHTTPRequestHandler):
             if m: return self._send_audio(m.group(1))
             if u.path == "/":
                 return self._send(200, open(os.path.join(APP, "home.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
-            if u.path in ("/study.css", "/study.js", "/grammar.js", "/captions.js", "/library.js", "/library.css",
+            if u.path in ("/study.css", "/study.js", "/grammar.js", "/captions.js", "/bridge.js", "/i18n.js", "/i18n.en.js", "/library.js", "/library.css",
                           "/episodes.js", "/episodes.css", "/missions.css", "/missions.js", "/channel_cache.js", "/train.svg",
                           "/detective.js", "/detective.css", "/night_train.svg", "/suspects.svg"):
                 typ = "text/css" if u.path.endswith(".css") else "text/javascript"
@@ -1671,6 +1744,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/transcripts/search":   # /api/search 是首頁用名稱找節目
                 try: return self._send(200, search_request(q.get("q", [""])[0], q.get("mode", [""])[0]))
                 except ValueError as e: return self._send(400, {"error": str(e)})
+            if u.path == "/api/bridge": return self._send(200, {"state": bridge_state()})
             if u.path == "/api/study": return self._send(200,study_home())
             if u.path == "/api/missions": return self._send(200, missions.catalog())
             m = re.fullmatch(r"/api/exercises/([a-f0-9]{12})",u.path)
@@ -1736,12 +1810,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, library_list())
             if u.path == "/api/transcriptions":
                 return self._send(200, transcription_jobs())
+            m = re.fullmatch(r"/api/brief/([0-9a-f]{12})", u.path)
+            if m:
+                found = brief_status(m.group(1))
+                return self._send(200, found) if found else self._send(404, {"error": "找不到這一集，請重新整理清單。"})
             m = re.fullmatch(r"/api/playback/([0-9a-f]{12})", u.path)
             if m:
                 try:
                     with open(transcript_path(m.group(1)), encoding="utf-8") as f:
                         doc = json.load(f)
                 except FileNotFoundError:
+                    if early := early_audio(m.group(1)):   # 還在轉錄：先聽，暫時沒有字幕
+                        return self._send(200, {"audio": early, "segments": []})
                     return self._send(404, {"error": "找不到逐字稿，請重新整理清單。"})
                 audio = audio_url(doc)
                 if not audio:
@@ -1843,6 +1923,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {eid:prepare_episode(eid, analyze) for eid in ids})
             except (KeyError, TypeError, ValueError) as e:
                 return self._send(400, {"error":str(e)})
+        m = re.fullmatch(r"/api/brief/([0-9a-f]{12})", path)
+        if m:
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers.get("Host", ""):
+                return self._send(403, {"error": "請從本機頁面操作。"})
+            if not os.path.isfile(transcript_path(m.group(1))):
+                return self._send(400, {"error": "轉錄完成後才能寫摘要。"})
+            return self._send(200, briefs.request(m.group(1)))
         m = re.fullmatch(r"/api/gaps/([0-9a-f]{12})", path)
         if m:
             origin = self.headers.get("Origin")

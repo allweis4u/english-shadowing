@@ -29,6 +29,8 @@
   - 按「🔊 轉成語音」後，用本機 Kokoro 轉成語音，再切到跟讀模式。
 - 收聽進度、單字、標記都存在 `library/app.db`（SQLite）。
 
+介面有繁體中文和英文，照瀏覽器的語言顯示，右上角的「EN／中文」可以切換。翻譯、文法解析和難度說明這些學習內容維持中文。用詞統一列在 [docs/glossary.md](docs/glossary.md)。
+
 ## 今日更新
 
 [首頁](http://127.0.0.1:8770/#today)優先列出最近聽過、今天有新集數的頻道。最多檢查最近 8 個頻道，顯示 4 個，有空位再從所選英文程度的推薦頻道補上。點選卡片會直接開啟該頻道的「今天」頁籤。也可以在[頻道 → 今天有更新](http://127.0.0.1:8770/#channels/today)查看所選分類的更新。
@@ -39,7 +41,7 @@
 
 ## 擷取清單
 
-在頻道或最新集數按「開始轉錄」，就能從[擷取清單](http://127.0.0.1:8770/#library)上方查看排隊、音檔下載與轉錄進度。下載與轉錄各自計算百分比。切換頁面或重新整理後仍可查看，失敗時可按「重試轉錄」。進行中的工作只保存在記憶體，請等轉錄完成再重啟服務。
+在頻道或最新集數按「開始轉錄」，就能從[擷取清單](http://127.0.0.1:8770/#library)上方查看排隊、音檔下載與轉錄進度。下載與轉錄各自計算百分比。每集標題下方的「英文摘要 ▾」和內文頁的「英文摘要」按鈕按了才請 AI 寫。上面是一篇連貫的整集摘要，下面是編號重點，點時間就從那裡播。寫好存進 `library/app.db`；還在轉錄的集數先顯示節目自己的簡介。切換頁面或重新整理後仍可查看，失敗時可按「重試轉錄」。進行中的工作只保存在記憶體，請等轉錄完成再重啟服務。
 
 完成的集數會自動移入下方的可播放清單。按每一集旁的「播放」即可接續收聽。上方播放列可暫停、切換集數、拖曳進度、調整倍速及開啟「桌面字幕」。聽完的集數再次選取時會從頭播放。
 
@@ -162,6 +164,7 @@ COMPOSE_FILE=docker-compose.yml;compose.gpu.yml
   - 啟動 `codex_bridge.bat` 後保留該視窗。轉接程式只監聽 `127.0.0.1:8771`，容器透過 `host.docker.internal` 連線，使用自動建立的 `library/.codex_bridge_key` 驗證。
   - 轉接程式使用 `codex exec` 的唯讀、暫時工作階段，關閉 Shell、外掛和網頁搜尋。每批最多翻譯 30 段或查詢 20 個單字。
   - 若要在登入 Windows 時自動啟動，可執行 `powershell -ExecutionPolicy Bypass -File tools\bridge_autostart.ps1`。背景記錄位於 `library/tmp/codex_bridge.log`。
+  - 轉接程式中途停掉時，網頁下方會出現「啟動」按鈕。先執行一次 `powershell -ExecutionPolicy Bypass -File tools\bridge_button.ps1` 登記按鈕要開的程式，之後按下去並在瀏覽器確認即可。
   - 重開機後若沒有設定自動啟動，請再執行 `codex_bridge.bat`。可用 `Invoke-RestMethod http://127.0.0.1:8771/health` 檢查連線，再用 `codex login status` 確認登入狀態。
 - **Qwen4 / Gemma 4**：
   - 預設不連線到 Ollama。它在容器外執行，請先確認服務只使用 CPU 且主機記憶體足夠。要啟用時，在 `.env` 設定 `OLLAMA_URL=http://host.docker.internal:11434`，再執行 `docker compose up -d`。翻譯請求會指定 `num_gpu=0`。
