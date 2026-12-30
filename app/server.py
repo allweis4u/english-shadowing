@@ -14,9 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 if __package__:
-    from . import answer, brief, study, difficulty, desktop_captions, missions
+    from . import adventures, answer, brief, study, difficulty, desktop_captions, missions
 else:
-    import answer, brief, study, difficulty, desktop_captions, missions
+    import adventures, answer, brief, study, difficulty, desktop_captions, missions
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
@@ -56,6 +56,7 @@ def db_init():
         study.init(con)
         difficulty.init(con)
         brief.init(con)
+        adventures.init(con)
     _migrate_json()
 
 def _migrate_json():
@@ -391,7 +392,7 @@ def transcription_jobs():
                 row["localAudio"] = early
             if state == "error":
                 # 下載或解碼例外可能包含帶憑證的網址或本機檔案路徑。
-                row["msg"] = "音檔下載或轉錄失敗，請重試。"
+                row["msg"] = "音檔下載或轉文字失敗，請重試。"
             rows.append(row)
     return sorted(rows, key=lambda row: priority[row["state"]])
 
@@ -978,14 +979,7 @@ def bridge_post(path, body, timeout):
             raise EngineUnavailable(json.load(e).get("error", "本機轉接程式無法使用")) from e
         raise EngineUnavailable(f"轉接程式回應 HTTP {e.code}") from e
     except OSError as e:
-        raise EngineUnavailable("AI 功能沒有啟動，請按頁面下方的「啟動」後再試。") from e
-
-def bridge_state():
-    """給網頁決定要不要顯示啟動按鈕：unused 沒設定、up 正常、down 沒有回應。"""
-    if not CODEX_BRIDGE: return "unused"
-    try:
-        with urllib.request.urlopen(CODEX_BRIDGE + "/health", timeout=3): return "up"
-    except OSError: return "down"
+        raise EngineUnavailable("字幕程式沒有啟動，請執行 codex_bridge.bat。" if path == "/captions" else "AI 功能沒有啟動，請執行 codex_bridge.bat。") from e
 
 def codex_run(task, items, timeout=600):
     result = bridge_post("/run", {"task": task, "items": items}, timeout + 30)["items"]
@@ -994,18 +988,28 @@ def codex_run(task, items, timeout=600):
 
 analyzer = difficulty.Analyzer(db, transcript_path, codex_run)
 
-def write_brief(items):
-    old = "AI 轉接程式還是舊版，重新開機或重新啟動它之後就能寫摘要。"
-    try:
-        result = codex_run("brief", items, 420)
-        if isinstance(result[0], dict) and "overview" in result[0]: raise EngineUnavailable(old)
-        return result
+def newer_task(task, items, timeout, old):
+    try: return codex_run(task, items, timeout)
     except ValueError as e:
         # 舊的轉接程式不認得這項工作，回的也是格式錯誤，要分開講才知道該怎麼辦
         with urllib.request.urlopen(CODEX_BRIDGE + "/health", timeout=3) as r:
-            if not json.load(r).get("brief"):
+            if not json.load(r).get(task):
                 raise EngineUnavailable(old) from e
         raise
+
+def write_brief(items):
+    old = "AI 轉接程式還是舊版，重新開機或重新啟動它之後就能寫摘要。"
+    result = newer_task("brief", items, 420, old)
+    if isinstance(result[0], dict) and "overview" in result[0]: raise EngineUnavailable(old)
+    return result
+
+def write_story(items):
+    return newer_task("adventure", items, 300, "AI 轉接程式還是舊版，重新開機或重新啟動它之後就能編故事。")
+
+def sort_words(items):
+    return newer_task("sort", items, 240, "AI 轉接程式還是舊版，重新開機或重新啟動它之後就能編故事。")
+
+stories = adventures.Adventures(db, write_story, sort_words)
 
 briefs = brief.Briefs(db, transcript_path, write_brief)
 
@@ -1402,7 +1406,7 @@ def translate_job(eid, paras):
             else: left += batch
         todo = left
         if todo:
-            hint = "請確認 AI 功能或 Ollama 已啟動。" if OLLAMA else "請按頁面下方的「啟動」，再按重新翻譯。"
+            hint = "請確認 AI 功能或 Ollama 已啟動。" if OLLAMA else "請執行 codex_bridge.bat，再按重新翻譯。"
             raise RuntimeError(f"還有 {len(todo)} 段沒翻到。{errors[0] if errors else hint}")
         order = [e for e in ("claude", "qwen", "gemma") if e in engines]
         data = {"engine": "+".join(order), "paras": out}
@@ -1731,8 +1735,8 @@ class Handler(BaseHTTPRequestHandler):
             if m: return self._send_audio(m.group(1))
             if u.path == "/":
                 return self._send(200, open(os.path.join(APP, "home.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
-            if u.path in ("/study.css", "/study.js", "/grammar.js", "/captions.js", "/bridge.js", "/i18n.js", "/i18n.en.js", "/library.js", "/library.css",
-                          "/episodes.js", "/episodes.css", "/missions.css", "/missions.js", "/channel_cache.js", "/train.svg",
+            if u.path in ("/study.css", "/study.js", "/grammar.js", "/captions.js", "/i18n.js", "/i18n.en.js", "/pager.js", "/library.js", "/library.css",
+                          "/episodes.js", "/episodes.css", "/missions.css", "/missions.js", "/adventure.js", "/adventure.css", "/channel_cache.js", "/train.svg",
                           "/detective.js", "/detective.css", "/night_train.svg", "/suspects.svg"):
                 typ = "text/css" if u.path.endswith(".css") else "text/javascript"
                 if u.path.endswith(".svg"): typ = "image/svg+xml"
@@ -1744,8 +1748,12 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/transcripts/search":   # /api/search 是首頁用名稱找節目
                 try: return self._send(200, search_request(q.get("q", [""])[0], q.get("mode", [""])[0]))
                 except ValueError as e: return self._send(400, {"error": str(e)})
-            if u.path == "/api/bridge": return self._send(200, {"state": bridge_state()})
             if u.path == "/api/study": return self._send(200,study_home())
+            if u.path == "/api/adventures": return self._send(200, stories.home())
+            m = re.fullmatch(r"/api/adventures/(\d{1,9})", u.path)
+            if m:
+                story = stories.get(int(m.group(1)))
+                return self._send(200, story) if story else self._send(404, {"error": "找不到這個故事。"})
             if u.path == "/api/missions": return self._send(200, missions.catalog())
             m = re.fullmatch(r"/api/exercises/([a-f0-9]{12})",u.path)
             if m:
@@ -1929,7 +1937,7 @@ class Handler(BaseHTTPRequestHandler):
             if origin and origin != "http://" + self.headers.get("Host", ""):
                 return self._send(403, {"error": "請從本機頁面操作。"})
             if not os.path.isfile(transcript_path(m.group(1))):
-                return self._send(400, {"error": "轉錄完成後才能寫摘要。"})
+                return self._send(400, {"error": "音檔轉成文字後才能寫摘要。"})
             return self._send(200, briefs.request(m.group(1)))
         m = re.fullmatch(r"/api/gaps/([0-9a-f]{12})", path)
         if m:
@@ -1957,6 +1965,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(502, {"error": "AI 回覆不完整，請再送出一次。"})
             except (KeyError, TypeError, ValueError) as e:
                 return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "對話內容格式錯誤。"})
+        if path in ("/api/adventures", "/api/adventures/finish", "/api/adventures/word"):
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers.get("Host", ""):
+                return self._send(403, {"error": "請從本機遊戲室開啟單字冒險。"})
+            try:
+                if self.headers.get_content_type() != "application/json" or not 0 < int(self.headers.get("Content-Length") or 0) <= 4096:
+                    raise ValueError("故事設定格式錯誤。")
+                run = {"/api/adventures/finish": stories.finish, "/api/adventures/word": stories.set_word}.get(path, stories.request)
+                return self._send(200, run(self._body()))
+            except ValueError as e: return self._send(400, {"error": str(e)})
         if path in ("/api/grade","/api/activity","/api/grammar","/api/transcripts/answer"):
             if self.headers.get_content_type() != "application/json" or int(self.headers.get("Content-Length") or 0)>12000:
                 return self._send(400,{"error":"請求格式錯誤。"})

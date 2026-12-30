@@ -54,6 +54,11 @@ const LibraryPlayer = (() => {
     $('libTitle').title = current?.title || '';
     $('libState').textContent = pending ? '載入中' : playing ? '播放中' : audio.ended && ready ? '已播完' : started ? '已暫停' : '準備播放';
     dock.classList.toggle('playing', !!playing);
+    // 還在轉文字的集數也是正式播放，按鈕一樣在播放和暫停之間切換
+    for (const button of document.querySelectorAll('[data-listen]')) {
+      button.innerHTML = Episodes.listenLabel(button.dataset.listen);
+      button.setAttribute('aria-label', button.textContent + ' ' + button.dataset.title);
+    }
     if (inLibrary) for (const button of document.querySelectorAll('[data-lib-play]')) {
       const selected = current?.id === button.dataset.libPlay;
       const pause = selected && playing;
@@ -64,6 +69,11 @@ const LibraryPlayer = (() => {
     }
     time();
   }
+
+  Episodes.listenLabel = id => {
+    const pause = current?.id === id && (pending ? wantPlay : ready && !audio.paused);
+    return icon(pause ? 'pause' : 'play') + (pause ? '暫停' : '播放');
+  };
 
   function save(force = false) {
     if (!ready || !started || !current || audio.readyState < 1) return;
@@ -245,13 +255,13 @@ const CaptureQueue = (() => {
   function row(job) {
     const title = esc(job.title || '未命名集數');
     const failed = !running(job);
-    const {label, pct} = failed ? {label:'轉錄失敗'} : Episodes.progress(job);
+    const {label, pct} = failed ? {label:'音檔轉文字失敗'} : Episodes.progress(job);
     const progress = failed || job.state === 'queued' ? '' :
       `<progress aria-label="${title} ${label}" max="100" ${!pct && job.state === 'downloading' ? '' : 'value="'+pct+'"'}></progress>`;
     return `<article class="capture-job${failed ? ' failed' : ''}">
       <div><strong>${title}</strong><small>${esc(job.show)}</small>${Brief.html(job.id, false)}</div>
-      <div class="capture-state">${label}${Episodes.listen(job)}${failed ? `<button data-retry-job="${esc(job.id)}">重試轉錄</button>` : ''}<button
-        data-cancel-job="${esc(job.id)}">${failed ? '移除' : '取消'}</button></div>
+      <div class="lib-actions">${Episodes.listen(job)}<button class="lib-del"
+        data-cancel-job="${esc(job.id)}">${failed ? '移除' : '取消'}</button><div class="capture-state">${label}${failed ? `<button data-retry-job="${esc(job.id)}" title="把英文音檔轉成英文逐字稿，不會翻譯成中文">重試音檔轉文字</button>` : ''}</div></div>
       ${progress}</article>`;
   }
   function paint(error = '') {
@@ -260,7 +270,7 @@ const CaptureQueue = (() => {
     if (jobs.length) {
       const job = active[0];
       badge.textContent = !job ? '!' : job.state === 'transcribing' ? Episodes.progress(job).pct + '%' : active.length;
-      badge.title = job ? `擷取中 ${active.length} 集 · ${Episodes.progress(job).label}` : '有轉錄失敗的集數';
+      badge.title = job ? `擷取中 ${active.length} 集 · ${Episodes.progress(job).label}` : '有音檔轉文字失敗的集數';
     }
     const panel = $('captureJobs');
     if (!panel) return;
@@ -273,7 +283,10 @@ const CaptureQueue = (() => {
     panel.onclick = async event => {
       const cancel = event.target.closest('[data-cancel-job]');
       if (cancel && !cancel.disabled && cancel.dataset.cancelJob) {
-        // 下載或轉錄到一半的東西本來就要丟掉，沒有「救回來」這回事，所以不問。
+        // 長的集數要轉很久，按錯就得從頭來，所以先問；失敗的那種已經停了，移除不用問。
+        const job = jobs.find(item => item.id === cancel.dataset.cancelJob);
+        if (job && running(job) && !confirm(`確定要取消「${job.title || '未命名集數'}」嗎？\n\n`
+            + `已下載的音檔和目前的轉文字進度都會丟掉，要重新開始。`)) return;
         cancel.disabled = true;
         try {
           const r = await fetch('/api/transcription/' + encodeURIComponent(cancel.dataset.cancelJob), {method: 'DELETE'});

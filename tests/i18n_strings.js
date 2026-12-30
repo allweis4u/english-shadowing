@@ -56,7 +56,7 @@ function strings(file) {
   }
   return [...new Set(found.filter(s => HAN.test(s)).flatMap(pieces).map(tidy).filter(s => HAN.test(s)))];
 }
-const FILES = ['home.html', 'reader_template.html', 'search.html', 'bridge.js', 'captions.js', 'channel_cache.js', 'episodes.js',
-  'grammar.js', 'library.js', 'missions.js', 'study.js', 'detective.js'];
+const FILES = ['home.html', 'reader_template.html', 'search.html', 'captions.js', 'channel_cache.js', 'episodes.js',
+  'grammar.js', 'library.js', 'missions.js', 'adventure.js', 'pager.js', 'study.js', 'detective.js'];
 module.exports = {strings, FILES, HAN};
 if (require.main === module) for (const f of process.argv.slice(2)) { console.log('## ' + f); for (const s of strings(f)) console.log(s); }

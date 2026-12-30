@@ -5,6 +5,7 @@ const Study = (() => {
     mission:'M3 4h14v10H9l-5 4v-4H3zM17 9h4v10h-2v3l-4-3h-5v-5M7 8h6m-6 3h3',
     play:'M7 4l13 8-13 8z', arrow:'M4 12h16m-7-7 7 7-7 7',
     cloze:'M3 4h18v13H10l-5 4v-4H3zM7 10h1m3 0h5m2 0h.1',
+    story:'M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14',
     letters:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17l2 2 5-5',
     order:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
     flame:'M12 22c9 0 11-11 5-16 0 4-3 5-3 5 1-5-3-9-5-9 2 6-5 7-5 13 0 4 4 7 8 7z',
@@ -39,6 +40,8 @@ const Study = (() => {
         <p>三名乘客，兩個謊言。登上夜車，找出唯一的犯人。</p></div>
       <span class="dt-faces" aria-hidden="true">${[0,50,100].map(pos=>`<span class="dt-face" style="background-position:${pos}% center"></span>`).join('')}</span>
       <span class="dt-play">${progress.ongoing?'繼續調查':progress.played?'查看案件':'登車辦案'} ${icon('arrow')}</span></a>
+      <a class="game adventure" href="#adventure"><span class="glyph">${icon('story')}</span>
+        <div><strong>單字冒險</strong><small>用你收藏的單字編成互動故事，由你決定劇情</small></div>${icon('arrow')}</a>
       <div class="game-list">${Object.entries(games).map(([k,[name,desc]])=>`
       <a class="game ${k}" href="#${k}"><span class="glyph">${icon(k)}</span>
         <div><strong>${name}</strong><small>${desc}</small></div>${icon('arrow')}</a>`).join('')}</div>`;
@@ -93,7 +96,7 @@ const Study = (() => {
         <p id="feedback" role="status"></p>`);
       if($('replay')) $('replay').onclick=()=>playClip(v,ep);
       $('reveal').onclick=()=>{ $('reveal').hidden=true; $('answer').hidden=false; };
-      if($('syntax')) $('syntax').onclick=()=>{ stopAll(); showGrammar(sentence); };
+      if($('syntax')) $('syntax').onclick=()=>showGrammar(sentence);
       const buttons=document.querySelectorAll('[data-grade]');
       buttons.forEach(b=>b.onclick=async()=>{
         buttons.forEach(x=>x.disabled=true);
@@ -247,7 +250,7 @@ const Study = (() => {
           <div class="actions"><button class="primary" id="next">${n+1===deck.length?'看成績':'下一題'} →</button>
           <button id="syntax">AI 文法解析</button>
           <a class="ghost" href="/ep/${source.id}?t=${q.clip[0]}">跟讀原句</a></div>`;
-        $('syntax').onclick=()=>{stopAll();showGrammar(q.text);};
+        $('syntax').onclick=()=>showGrammar(q.text);
         $('next').onclick=()=>{n++;next();};
         $('next').focus();
       }
@@ -427,6 +430,7 @@ const Study = (() => {
 
   async function open(my,tab,arg) {
     if(tab==='detective') return Detective.open();
+    if(tab==='adventure') return Adventure.open(my,arg);
     $('view').innerHTML='<div class="empty">讀取練習中…</div>';
     const d=await getJSON('/api/study');
     if(my!==route) return;
@@ -442,7 +446,10 @@ const Study = (() => {
           ? `<span>今日通關 ${d.modes.mission?.correct||0} 關</span><span>累計通關 ${d.missions?.length||0} 關</span>`
           : `<span>今日答對 ${d.modes[k]?.correct||0} 題</span><span>本機最高 ${best(k)} 分</span>`}</a>`).join('')}</div>
         ${section('用自己的教材練習')}
-        <div class="records">${d.sources.map(s=>`<div><b>${esc(s.title)}</b><a href="#listen/${s.id}">聽力填空</a><a href="#cloze/${s.id}">猜空</a><a href="#order/${s.id}">拼圖</a></div>`).join('')}</div></div>`;
+        <div class="records" id="materials"></div></div>`;
+      const page=Pager($('materials'),10,()=>paint());
+      const paint=()=>{ $('materials').innerHTML=page.slice(d.sources).map(s=>`<div><b>${esc(s.title)}</b><a href="#listen/${s.id}">聽力填空</a><a href="#cloze/${s.id}">猜空</a><a href="#order/${s.id}">拼圖</a></div>`).join(''); };
+      paint();
       return;
     }
     if(tab==='today') return dashboard(my,d);

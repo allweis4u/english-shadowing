@@ -12,7 +12,7 @@ const Brief = (() => {
     if (!d || d.state === 'loading') return '<p class="brief-note">讀取中…</p>';
     if (d.state === 'running') return '<p class="brief-note">AI 正在讀完整集寫摘要…</p>';
     if (d.state === 'waiting') return (d.intro ? `<p lang="en">${safe(d.intro)}</p>` : '')
-      + `<p class="brief-note">${d.intro ? '這是節目自己寫的簡介。' : '節目沒有提供簡介。'}轉錄完成後可以看完整摘要。</p>`;
+      + `<p class="brief-note">${d.intro ? '這是節目自己寫的簡介。' : '節目沒有提供簡介。'}音檔轉成文字後可以看完整摘要。</p>`;
     if (d.state === 'done') return (d.paragraphs || [d.overview]).map(p => `<p lang="en">${safe(p)}</p>`).join('')
       + '<h3 class="brief-points-title">重點</h3><ol class="brief-points">' + d.sections.map(s => `<li><div lang="en"><b>${safe(s.title)}</b> ${safe(s.text)}</div>${
         s.start === null ? '' : `<a href="/ep/${safe(id)}?t=${Number(s.start)}&play=1" title="從這裡開始聽">▶ ${clock(s.start)}</a>`}</li>`).join('') + '</ol>';
@@ -99,7 +99,7 @@ const Brief = (() => {
 const Episodes = (() => {
   const bands = {learn:'初級 A1–A2', npr:'中級 B1–B2', news:'進階 C1–C2'};
   const levels = ['A1','A2','B1','B2','C1','C2'];
-  const stages = {queued:'排隊中',downloading:'下載音檔',transcribing:'轉錄中'};
+  const stages = {queued:'排隊中',downloading:'下載音檔',transcribing:'音檔轉文字中'};
   const byId = id => document.getElementById(id);
   const escape = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const gradeClass = level => ['learn','npr','news'][Math.floor(levels.indexOf(level)/2)] || '';
@@ -136,7 +136,7 @@ const Episodes = (() => {
       <h3>語速與停頓</h3><p data-content>${escape(d.pace)}</p>
       <h3>字彙與片語</h3><p data-content>${escape(d.vocabulary)}</p>
       <h3>文法與句型</h3><p data-content>${escape(d.grammar)}</p>
-      <small>全篇約 ${d.words.toLocaleString()} 個英文單字。${d.sampled?'長篇分段抽樣分析，語速仍按全片計算。':'以完整逐字稿分析。'}語速另排除首尾空白及超過 2 秒的停頓。CEFR 為聽力難度估計，可能受到轉錄誤差影響。</small></div>`;
+      <small>全篇約 ${d.words.toLocaleString()} 個英文單字。${d.sampled?'長篇分段抽樣分析，語速仍按全片計算。':'以完整逐字稿分析。'}語速另排除首尾空白及超過 2 秒的停頓。CEFR 為聽力難度估計，可能受到逐字稿辨識誤差影響。</small></div>`;
     dialog.querySelector('button').onclick=()=>dialog.close();
     dialog.onclick=ev=>{if(ev.target===dialog) dialog.close();};
     dialog.onclose=()=>dialog.remove();
@@ -154,22 +154,22 @@ const Episodes = (() => {
   function progress(e) {
     const pct = Math.min(99, Math.floor((e.progress || 0) * 100));
     const unknown = e.state === 'queued' || (e.state === 'downloading' && !pct);
-    if (e.state === 'queued' && e.localAudio) return {label:'等待轉錄', pct:0};
+    if (e.state === 'queued' && e.localAudio) return {label:'等待音檔轉文字', pct:0};
     return {label:stages[e.state] + (unknown ? '' : ' ' + pct + '%'), pct};
   }
   // 音檔下載好就能聽，不必等轉錄。播放交給頁面上方的播放列，切換分頁也不會停。
   function listen(e) {
-    return e.localAudio ? `<button class="listen-now" data-listen="${escape(e.id)}" data-title="${escape(e.title)}" data-duration="${Number(e.duration)||0}">▶ 先聽</button>` : '';
+    return e.localAudio ? `<button class="lib-play" data-listen="${escape(e.id)}" data-title="${escape(e.title)}" data-duration="${Number(e.duration)||0}">${Episodes.listenLabel?.(e.id) || '播放'}</button>` : '';
   }
   function action(e) {
     if (e.done) return `<a href="/ep/${e.id}">開啟跟讀 →</a>`;
     if (e.pending) return '<span class="st">送出中…</span>';
     if (stages[e.state]) {
       const {label,pct}=progress(e);
-      return `<a class="capture-link" href="#library" title="查看擷取清單"><div class="st">${label} ↗</div><div class="prog"><i style="width:${pct}%"></i></div></a>${listen(e)}`;
+      return `${listen(e)}<a class="capture-link" href="#library" title="查看擷取清單"><div class="st">${label} ↗</div><div class="prog"><i style="width:${pct}%"></i></div></a>`;
     }
     const failed=e.state==='error';
-    return `${failed?`<div class="err">${escape(e.msg)}</div>${listen(e)}`:''}<button data-prepare="${e.id}">${failed?'重試轉錄':'開始轉錄'}</button>`;
+    return `${failed?`<div class="err">${escape(e.msg)}</div>${listen(e)}`:''}<button data-prepare="${e.id}" title="把英文音檔轉成英文逐字稿，不會翻譯成中文">${failed?'重試音檔轉文字':'音檔轉文字'}</button>`;
   }
   function remember(e) {
     records.set(e.id,e);
@@ -352,8 +352,9 @@ const Episodes = (() => {
           <button id="bulkMode" aria-pressed="false">批次分析</button>
         </div>
         <div class="pick-tools"><div id="availability">
-          <button data-filter="all">全部</button><button data-filter="today">今天</button><button data-filter="ready">可跟讀</button><button data-filter="todo">未轉錄</button>
+          <button data-filter="all">全部</button><button data-filter="today">今天</button><button data-filter="ready">可跟讀</button><button data-filter="todo">還沒有逐字稿</button>
         </div><span class="helper">按 ▶ 試聽 30 秒</span></div>
+        <p class="helper">「音檔轉文字」會產生英文逐字稿，不會翻譯。要看中文，開啟跟讀後按「中英對照」。</p>
         <div id="bulkBar" hidden>
           <label><input type="checkbox" id="checkAll"> 全選篩選結果</label>
           <div><strong id="selectedCount"></strong><small>僅處理勾選的集數，逐字稿會交給 Claude 並使用帳號額度。</small></div>
@@ -365,6 +366,7 @@ const Episodes = (() => {
       const toggle=byId('bulkMode'), all=byId('checkAll'), start=byId('runBatch');
       const search=byId('topic'), length=byId('duration'), level=byId('difficulty'), order=byId('sort');
       const list=byId('list');
+      const page=Pager(list,20,()=>paint()), refilter=()=>{ page.reset(); paint(); };
       const refreshButton=byId('refreshChannel'), status=byId('channelChecked');
       const retryDelay=60000;
       let checkTimer, nextCheck, nextPaint, stale;
@@ -419,7 +421,7 @@ const Episodes = (() => {
       }
       function selectFilter(value) {
         filter=value;
-        paint();
+        refilter();
         watch();
       }
       function batchInfo() {
@@ -429,7 +431,7 @@ const Episodes = (() => {
         all.checked=!!available.length&&available.every(e=>chosen.has(e.id));
         all.indeterminate=!all.checked&&available.some(e=>chosen.has(e.id));
         const hidden=selected.filter(e=>!visible.includes(e)).length;
-        byId('selectedCount').textContent=`已選 ${selected.length} 集，需下載轉錄 ${selected.filter(e=>!e.done).length} 集`+(hidden?`（含 ${hidden} 集不在目前篩選內）`:'');
+        byId('selectedCount').textContent=`已選 ${selected.length} 集，需下載並轉成文字 ${selected.filter(e=>!e.done).length} 集`+(hidden?`（含 ${hidden} 集不在目前篩選內）`:'');
         start.disabled=!selected.length;
       }
       function paint() {
@@ -450,7 +452,7 @@ const Episodes = (() => {
         byId('graded').textContent=published.filter(e=>e.difficulty?.level).length+' / '+published.length;
         const today=matches.filter(e=>ChannelData.isToday(e.pub));
         const ready=matches.filter(e=>e.done).length;
-        const names={all:'全部 '+matches.length,today:'今天 '+today.length,ready:'可跟讀 '+ready,todo:'未轉錄 '+(matches.length-ready)};
+        const names={all:'全部 '+matches.length,today:'今天 '+today.length,ready:'可跟讀 '+ready,todo:'還沒有逐字稿 '+(matches.length-ready)};
         byId('availability').querySelectorAll('button').forEach(b=>{
           b.textContent=names[b.dataset.filter];
           b.setAttribute('aria-pressed',String(b.dataset.filter===filter));
@@ -460,21 +462,21 @@ const Episodes = (() => {
           const value=e=>order.value==='easy' ? (e.difficulty?.level?levels.indexOf(e.difficulty.level):9) : e.difficulty?.wpm||Infinity;
           visible.sort((a,b)=>value(a)-value(b));
         } else visible=sortEps(visible,order.value);
-        if(playing&&!visible.some(e=>e.id===playing)) stopPreview();
+        const here=page.slice(visible);
+        if(playing&&!here.some(e=>e.id===playing)) stopPreview();
         list.classList.toggle('batch',bulk);
         const empty=filter==='today'&&!query&&!level.value&&!length.value
           ? (stale?'暫時無法確認今天的更新。':'今天還沒有新集數。')+'<button id="clearFilters">查看全部</button>'
           : episodes.length?'目前沒有符合條件的集數。<button id="clearFilters">清除篩選</button>':'暫時讀取不到集數，請稍後重試。';
-        list.innerHTML=visible.map(e=>row(e,bulk,chosen)).join('')||`<div class="empty">${empty}</div>`;
+        list.innerHTML=here.map(e=>row(e,bulk,chosen)).join('')||`<div class="empty">${empty}</div>`;
         if(byId('clearFilters')) byId('clearFilters').onclick=()=>{
           search.value=level.value=length.value=''; selectFilter('all');
         };
         if(bulk) batchInfo();
       }
       channelRefresh=paint;
-      search.oninput=paint;
-      length.onchange=level.onchange=paint;
-      order.onchange=()=>{ localStorage.sortCh=order.value; paint(); };
+      search.oninput=length.onchange=level.onchange=refilter;
+      order.onchange=()=>{ localStorage.sortCh=order.value; refilter(); };
       byId('availability').onclick=ev=>{
         if(ev.target.dataset.filter) selectFilter(ev.target.dataset.filter);
       };

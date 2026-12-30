@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/i18n.en.js"></script>
 <script src="/i18n.js"></script>
+<script src="/pager.js"></script>
 <title>Podcast 跟讀</title>
 <style>
   :root { color-scheme: dark; }
   select option, select optgroup { background:#18181b; color:#e8e8ea; }
+  .pager { --dim:var(--muted);--card:var(--panel);--ink:var(--fg);--line:var(--border);--accent-ink:var(--accent); }
   :root { --bg:#0e0e10; --panel:#18181b; --fg:#e8e8ea; --muted:#8b8b93; --border:#2a2a30; --accent:#f5c542; --ok:#5fd38d; --err:#ff6b6b; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font-family:"Segoe UI",system-ui,sans-serif; }
@@ -144,6 +146,7 @@
 </style>
 <link rel="stylesheet" href="/study.css">
 <link rel="stylesheet" href="/missions.css">
+<link rel="stylesheet" href="/adventure.css">
 <link rel="stylesheet" href="/detective.css">
 <script src="/grammar.js"></script>
 <link rel="stylesheet" href="/episodes.css">
@@ -365,7 +368,7 @@ async function viewNew(my) {
   if (my !== route) return;
   $('view').innerHTML = `<div class="bar">${select}
     <select id="days">${opts([[1,'最近 24 小時'],[2,'最近 2 天'],[3,'最近 3 天'],[7,'最近 7 天']], pref('days', 2))}</select>
-    <select id="sort"></select><span class="sp"></span><button id="reload">重新整理</button></div><div id="list"><div class="empty">讀取中…</div></div>`;
+    <select id="sort"></select><span class="sp"></span><button id="reload">重新整理</button></div><p class="meta">「音檔轉文字」會產生英文逐字稿，不會翻譯。要看中文，開啟跟讀後按「中英對照」。</p><div id="list"><div class="empty">讀取中…</div></div>`;
   let eps = [];
   const fillSort = () => {
     const list = ranked() ? [...SORT_EP, ['rank','排行榜名次']] : SORT_EP;
@@ -373,10 +376,12 @@ async function viewNew(my) {
     $('sort').innerHTML = opts(list, cur);
   };
   const paint = () => {
-    $('list').innerHTML = eps.length ? sortEps(eps, $('sort').value).map(e => epRow(e, epMeta(e, true, ranked()))).join('')
+    $('list').innerHTML = eps.length ? page.slice(sortEps(eps, $('sort').value)).map(e => epRow(e, epMeta(e, true, ranked()))).join('')
       : '<div class="empty">這段時間沒有新集數，可以把範圍調大。</div>';
   };
+  const page = Pager($('list'), 20, () => paint());
   const load = async (force=false) => {
+    page.reset(); page.of(0);
     $('list').innerHTML = '<div class="empty">讀取中…</div>';
     try {
       eps = await getJSON(`/api/new?days=${$('days').value}&src=${encodeURIComponent($('src').value)}${force?'&refresh=1':''}`);
@@ -386,13 +391,13 @@ async function viewNew(my) {
   fillSort();
   $('src').onchange = () => { localStorage.src = $('src').value; fillSort(); load(); };
   $('days').onchange = () => { localStorage.days = $('days').value; load(); };
-  $('sort').onchange = () => { localStorage.sortNew = $('sort').value; paint(); };
+  $('sort').onchange = () => { localStorage.sortNew = $('sort').value; page.reset(); paint(); };
   $('reload').onclick = () => load(true);
   load();
 }
 
 // ---------- 頁面：擷取清單
-const SORT_LIB = [['listened','最近聽過'],['added','最近轉錄'],['new','最新發布'],['old','最早發布'],['show','節目名稱'],['long','最長'],['short','最短'],['vocab','收藏單字最多']];
+const SORT_LIB = [['listened','最近聽過'],['added','最近產生逐字稿'],['new','最新發布'],['old','最早發布'],['show','節目名稱'],['long','最長'],['short','最短'],['vocab','收藏單字最多']];
 function progHTML(e) {
   if (!e.pos || e.pos < 5) return '<div class="lp none">還沒聽</div>';
   const pct = e.duration ? Math.min(100, e.pos / e.duration * 100) : 0, done = pct >= 97;
@@ -402,7 +407,7 @@ function progHTML(e) {
 // 逐字稿中間空掉一大段，多半是 Whisper 跳過了一個 30 秒窗格，不是那裡真的沒人講話。
 function gapHTML(e) {
   if (!e.gaps) return '';
-  return `<span class="tag gap" title="逐字稿有 ${e.gaps} 處超過 10 秒沒有字，可能是轉錄時跳掉的">
+  return `<span class="tag gap" title="逐字稿有 ${e.gaps} 處超過 10 秒沒有字，可能是音檔轉文字時漏掉的">
     缺 ${e.gapSeconds} 秒<button data-fill-gaps="${e.id}">補回來</button></span>`;
 }
 async function viewLibrary(my) {
@@ -412,6 +417,7 @@ async function viewLibrary(my) {
     <input id="q" placeholder="搜尋標題…" style="flex:1;min-width:140px"></div><div id="list"><div class="empty">讀取中…</div></div>`;
   $('q').value = LibraryPlayer.query;
   let lib = [], loadId = 0;
+  const page = Pager($('list'), 20, () => paint()), refilter = () => { page.reset(); paint(); };
   const paint = () => {
     localStorage.sortLib = $('sort').value; localStorage.showLib = $('showf').value;
     const q = $('q').value.trim().toLowerCase(), how = $('sort').value;
@@ -421,9 +427,10 @@ async function viewLibrary(my) {
         : how === 'show' ? eps.sort((a, b) => a.show.localeCompare(b.show) || b.pub.localeCompare(a.pub))
         : how === 'vocab' ? eps.sort((a, b) => b.vocab - a.vocab || b.pub.localeCompare(a.pub))
         : sortEps(eps, how);
-    $('list').innerHTML = !lib.length ? '<div class="empty">轉錄完成後就能在這裡播放。到 <a href="#channels">頻道</a> 或 <a href="#new">最新集數</a> 挑選集數。</div>'
+    const here = page.slice(eps);
+    $('list').innerHTML = !lib.length ? '<div class="empty">音檔轉成文字後就能在這裡播放。到 <a href="#channels">頻道</a> 或 <a href="#new">最新集數</a> 挑選集數。</div>'
       : !eps.length ? '<div class="empty">沒有符合的集數。</div>'
-      : `<div class="meta" style="margin-bottom:8px">可播放 · 共 ${eps.length} 集</div>` + eps.map(e => epRow(e,
+      : `<div class="meta" style="margin-bottom:8px">可播放 · 共 ${eps.length} 集</div>` + here.map(e => epRow(e,
           epMeta(e) + (e.vocab ? `<span class="tag">${e.vocab} 個單字</span>` : '') + (e.marks ? `<span class="tag">${e.marks} 個標記</span>` : '')
           + gapHTML(e) + progHTML(e), true)).join('');
     LibraryPlayer.setList(eps, $('q').value);
@@ -490,7 +497,7 @@ async function viewLibrary(my) {
       }
       const shows = [...new Set(lib.map(e => e.show))].sort((a, b) => a.localeCompare(b));
       $('showf').innerHTML = opts([['','全部節目'], ...shows.map(s => [s, s])], pref('showLib', ''));
-      $('sort').onchange = $('showf').onchange = paint; $('q').oninput = paint;
+      $('sort').onchange = $('showf').onchange = $('q').oninput = refilter;
       paint();
     } catch {
       if (my !== route || id !== loadId) return;
@@ -517,6 +524,7 @@ function setPlaying(id) {
   const el = id && document.querySelector(`.rv[data-id="${CSS.escape(id)}"]`);
   if (el) { el.classList.add('playing'); el.querySelector('.play').textContent = '❚❚'; el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 }
+let revealClip = null;   // 複習本分頁後，連播到別頁的項目時先翻過去
 function playClip(it, ep) {
   if (!it.clip || !ep) return;
   const src = new URL(ep.audio, location.href).href;
@@ -529,6 +537,7 @@ function playClip(it, ep) {
     player.play().catch(() => { if ($('feedback')) $('feedback').textContent='播放失敗，請再試一次。'; });
   };
   if (player.readyState >= 1) go(); else player.onloadedmetadata = go;
+  revealClip?.(it.id);
   setPlaying(it.id);
 }
 function clipDone() {
@@ -581,6 +590,8 @@ async function viewReview(my) {
   const epIds = [...new Set([...d.vocab, ...d.marks].map(x => x.ep))].filter(x => E[x]);
   $('epf').innerHTML += opts(epIds.map(x => [x, E[x].title.length > 50 ? E[x].title.slice(0, 50) + '…' : E[x].title]), pref('rvEp', ''));
   let shown = [];
+  const page = Pager($('list'), 30, () => paint()), refilter = () => { page.reset(); paint(); };
+  revealClip = id => page.show(shown.findIndex(x => x.id === id));
   const item = (x, k) => {
     const ep = E[x.ep], label = `${esc((ep && ep.title) || x.title)} · ${fmtT(x.t)}`;
     // 集數刪掉以後單字還留著，連過去只會是 404，所以就不連了。
@@ -613,7 +624,7 @@ async function viewReview(my) {
     shown = list;
     $('sum').textContent = k === 'marks' ? `${list.length} 段標記` : `${list.length} 筆單字 · 按 ▶ 直接聽原句，不用進到那集`;
     let html = '', last = null;
-    for (const x of list) {
+    for (const x of page.slice(list)) {
       if (how === 'ep' && x.ep !== last) { last = x.ep; const ep = E[x.ep] || {};
         html += `<div class="grp"><img src="${esc(ep.art)}" alt="" onerror="this.remove()">${esc(ep.title || x.title)}</div>`; }
       html += item(x, k);
@@ -621,9 +632,9 @@ async function viewReview(my) {
     $('list').innerHTML = html || `<div class="empty">${q || epf ? '沒有符合的項目。' : k === 'marks' ? '還沒有標記任何句子。到跟讀頁點段落右邊的圈圈就會加進來。' : '還沒有收藏任何單字。到跟讀頁點一下單字就會加進來。'}</div>`;
     if (playingId) setPlaying(playingId);
   };
-  const setKind = k => { localStorage.rvKind = k; stopAll(); $('k-words').classList.toggle('on', k === 'words'); $('k-marks').classList.toggle('on', k === 'marks'); paint(); };
+  const setKind = k => { localStorage.rvKind = k; stopAll(); $('k-words').classList.toggle('on', k === 'words'); $('k-marks').classList.toggle('on', k === 'marks'); refilter(); };
   $('k-words').onclick = () => setKind('words'); $('k-marks').onclick = () => setKind('marks');
-  $('sort').onchange = $('epf').onchange = paint; $('q').oninput = paint;
+  $('sort').onchange = $('epf').onchange = $('q').oninput = refilter;
   $('hide').onchange = () => { localStorage.rvHide = $('hide').checked ? '1' : ''; paint(); };
   $('playall').onclick = () => {
     if (playQueue.length || playingId) return stopAll();
@@ -683,13 +694,13 @@ async function viewNovel(my, book) {
   $('view').innerHTML = `<div class="bar"><a href="#novels">← 全部小說</a><b style="font-size:22px;margin-left:8px">${esc(d.title)}</b>
       <span class="meta">${chs.length} 章</span>${last ? `<a class="tag" style="margin-left:auto" href="/novel/${esc(book)}/${last.n}">▶ 繼續聽第 ${last.n} 章</a>` : ''}
       <input id="q" placeholder="跳到第幾章或搜尋標題…" style="min-width:200px"></div><div class="chs" id="chs"></div>`;
+  const page = Pager($('chs'), 100, () => paint());
   const paint = () => {
     const q = $('q').value.trim().toLowerCase();
     const list = !q ? chs : /^\d+$/.test(q) ? chs.filter(c => String(c.n).startsWith(q)) : chs.filter(c => c.title.toLowerCase().includes(q));
-    $('chs').innerHTML = list.slice(0, 400).map(c => `<a class="chapter" href="/novel/${esc(book)}/${c.n}"><span class="n">${c.n}</span><span class="t">${esc(c.title)}</span>${st(c)}</a>`).join('')
-      + (list.length > 400 ? `<div class="empty">還有 ${list.length - 400} 章，輸入章號跳過去</div>` : '');
+    $('chs').innerHTML = page.slice(list).map(c => `<a class="chapter" href="/novel/${esc(book)}/${c.n}"><span class="n">${c.n}</span><span class="t">${esc(c.title)}</span>${st(c)}</a>`).join('') || '<div class="empty">沒有符合的章節。</div>';
   };
-  $('q').oninput = paint; paint();
+  $('q').oninput = () => { page.reset(); paint(); }; paint();
 }
 
 // ---------- 路由
@@ -699,8 +710,9 @@ function render() {
   ChannelData.stop();
   Episodes.reset();
   CaptureQueue.onComplete = null;
+  revealClip = null;
   LibraryPlayer.route(tab);
-  const top = ['detective','mission','letters','cloze','order'].includes(tab) ? 'games' : ['daily','listen'].includes(tab) ? 'today' : tab === 'channel' ? 'channels' : tab === 'novel' ? 'novels' : tab;
+  const top = ['detective','adventure','mission','letters','cloze','order'].includes(tab) ? 'games' : ['daily','listen'].includes(tab) ? 'today' : tab === 'channel' ? 'channels' : tab === 'novel' ? 'novels' : tab;
   document.querySelectorAll('.tabs a[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === top));
   if (top !== 'review') stopAll();
   player.playbackRate = 1;
@@ -725,8 +737,8 @@ trackListening(player);
 <script src="/study.js"></script>
 <script src="/detective.js"></script>
 <script src="/missions.js"></script>
+<script src="/adventure.js"></script>
 <script src="/library.js"></script>
-<script src="/bridge.js"></script>
 <script>
 window.addEventListener('transcriptionstart', CaptureQueue.refresh);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) CaptureQueue.refresh(); });

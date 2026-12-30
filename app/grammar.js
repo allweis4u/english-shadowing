@@ -30,6 +30,61 @@ function trackListening(media) {
   window.addEventListener('pagehide', () => flush(true));
 }
 
+// 切成句子。「All right.」這種短句單獨解析沒有東西可講，併進下一句。
+function grammarSentences(text) {
+  const parts = typeof Intl.Segmenter === 'function'
+    ? Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(text), x=>x.segment.trim()).filter(Boolean)
+    : [text];
+  const out = [];
+  let held = '';
+  for (const part of parts) {
+    const sentence = (held + ' ' + part).trim();
+    if (sentence.split(/\s+/).length < 4) { held = sentence; continue; }
+    out.push(sentence);
+    held = '';
+  }
+  if (held) out.length ? out[out.length-1] += ' ' + held : out.push(held);
+  return out;
+}
+
+// 逐句解析，好一句就先顯示一句。中途改看別段或關掉視窗，就不再送出後面的句子。
+async function explainGrammar(body, text) {
+  const run = body.grammarRun = {}, sentences = grammarSentences(text);
+  const stopped = () => body.grammarRun !== run || !body.isConnected;
+  function add(tag, value, content = false) {
+    const el = document.createElement(tag);
+    if (content) el.dataset.content = '';   // AI 寫的中文解說不跟著介面換語言
+    el.textContent = value;
+    body.append(el);
+    return el;
+  }
+  body.replaceChildren();
+  async function from(index) {
+    for (let i = index; i < sentences.length; i++) {
+      const quote = add('blockquote',sentences[i]);
+      const pending = add('p',sentences.length>1 ? `正在分析第 ${i+1} 句，共 ${sentences.length} 句…` : '正在分析句型與用法…');
+      pending.setAttribute('role','status');
+      try {
+        const d = await studyPost('grammar',{sentence:sentences[i]});
+        if (stopped()) return;
+        pending.remove();
+        add('p',d.translation,true);
+        for (const [title,k] of [['句子結構','structure'],['實用句型','pattern'],['用法提醒','tip'],['換個情境練習','example']]) {
+          add('h3',title); add('p',d[k],true);
+        }
+        add('p',d.example_zh,true);
+      } catch (e) {
+        if (stopped()) return;
+        pending.textContent = e.message;
+        const retry = add('button','重新解析');
+        retry.onclick = () => { quote.remove(); pending.remove(); retry.remove(); from(i); };
+        return;
+      }
+    }
+  }
+  return from(0);
+}
+
 function showGrammar(text) {
   const modal = document.createElement('dialog');
   modal.className = 'grammar';
@@ -40,42 +95,5 @@ function showGrammar(text) {
   modal.onclose = () => modal.remove();
   modal.onclick = e => { if (e.target === modal) modal.close(); };
   modal.showModal();
-  const body = modal.querySelector('.grammar-body');
-  function add(tag, value, content = false) {
-    const el = document.createElement(tag);
-    if (content) el.dataset.content = '';   // AI 寫的中文解說不跟著介面換語言
-    el.textContent = value;
-    body.append(el);
-    return el;
-  }
-  const sentences = typeof Intl.Segmenter === 'function'
-    ? Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(text), x=>x.segment.trim()).filter(Boolean)
-    : [text];
-  function choose() {
-    body.replaceChildren();
-    add('h3','選一句交給 Claude 解析');
-    for (const sentence of sentences) add('button',sentence).onclick = () => analyze(sentence);
-  }
-  async function analyze(sentence) {
-    body.replaceChildren();
-    if (sentences.length>1) add('button','← 改選其他句子').onclick=choose;
-    add('blockquote',sentence);
-    const pending = add('p','正在分析句型與用法…');
-    pending.setAttribute('role','status');
-    try {
-      const d = await studyPost('grammar',{sentence});
-      if (!pending.isConnected) return;
-      pending.remove();
-      add('p',d.translation,true);
-      for (const [title,k] of [['句子結構','structure'],['實用句型','pattern'],['用法提醒','tip'],['換個情境練習','example']]) {
-        add('h3',title); add('p',d[k],true);
-      }
-      add('p',d.example_zh,true);
-    } catch (e) {
-      if (!pending.isConnected) return;
-      pending.textContent = e.message;
-      add('button','重新解析').onclick = () => analyze(sentence);
-    }
-  }
-  if (sentences.length === 1) analyze(sentences[0]); else choose();
+  explainGrammar(modal.querySelector('.grammar-body'), text);
 }

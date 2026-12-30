@@ -32,6 +32,7 @@ const ChannelData = (() => {
       const request = getJSON('/api/shows?src='+encodeURIComponent(src)+(force?'&refresh=1':''))
         .then(data=>{
           const shows = data.filter(s=>validId(s.id)).map(({id,name,art,author,rank,levels=[]})=>({id,name,art,author,rank,levels}));
+          if (!shows.length && src === 'list:mine') return shows;   // 還沒加入節目，不是讀取失敗
           if (!shows.length) throw new Error('暫時無法取得頻道清單，請稍後重試。');
           write('podcast:shows:v1:'+src,{shows,checkedAt:Date.now()});
           return shows;

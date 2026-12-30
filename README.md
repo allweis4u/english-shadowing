@@ -20,7 +20,7 @@ The screenshots use the short story that ships with the app.
 
 ## What it does
 
-- **Shows and new episodes** — pulls show listings from Apple Podcasts. Press **Transcribe**
+- **Shows and new episodes** — pulls show listings from Apple Podcasts. Press **Transcribe audio**
   and faster-whisper transcribes the episode locally (small, CPU INT8).
   Difficulty rating for an episode is started by hand, never automatically.
 - **The shadowing page**
@@ -44,8 +44,10 @@ The screenshots use the short story that ships with the app.
 - Listening progress, saved words and bookmarks live in `library/app.db` (SQLite).
 
 There is also a daily review built on spaced repetition, a listening cloze exercise, an AI
-grammar breakdown for any sentence, and a game room with a logic puzzle and an AI
-conversation mission at four CEFR levels.
+grammar breakdown for any sentence that stays beside the text while the audio plays, and a game
+room with a logic puzzle, an AI conversation mission at four CEFR levels, and **Word adventure**:
+AI turns a few of your saved words into an interactive story where the right choice depends on
+understanding them. Pick your own theme, then carry on with a sequel. Needs the AI bridge below.
 
 The interface comes in English and Traditional Chinese. It follows your browser, and the EN/中文 button switches it. Learning notes written by AI (translations, grammar, difficulty) stay in Chinese. Terms are kept consistent by [docs/glossary.md](docs/glossary.md).
 

@@ -93,7 +93,7 @@
 .capture-job+.capture-job { border-top:1px solid var(--border); }
 .capture-job strong,.capture-job small { display:block; overflow-wrap:anywhere; }
 .capture-job small { margin-top:3px; color:var(--muted); }
-.capture-state { font-size:14px; font-variant-numeric:tabular-nums; color:var(--accent); }
+.capture-state { min-width:100px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; color:var(--accent); }
 .failed .capture-state { color:#ffb898; }
 .capture-state button { margin-left:10px; font:inherit; color:var(--fg); border:1px solid #464954; border-radius:7px; cursor:pointer; background:transparent; padding:6px 12px; }
 .capture-state button:hover { border-color:var(--accent); }
@@ -107,5 +107,5 @@
 @media(max-width:600px) {
   #captureJobs { padding:12px 13px 2px; }
   .capture-job { gap:8px; font-size:15px; }
-  .capture-job.failed .capture-state { grid-column:1/-1; }
+  .capture-job .lib-actions { grid-column:1/-1; }
 }

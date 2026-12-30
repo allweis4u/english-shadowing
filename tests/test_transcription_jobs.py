@@ -1,8 +1,9 @@
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 with patch("os.makedirs"):
     from app import server
@@ -230,13 +231,11 @@ class ListenEarlyTests(unittest.TestCase):
         self.assertEqual(server._transcriptions.submit.call_count, 1)
 
 
-class BridgeStateTests(unittest.TestCase):
-    def test_page_is_told_when_the_windows_helper_is_not_answering(self):
-        with patch.object(server, "CODEX_BRIDGE", ""):
-            self.assertEqual(server.bridge_state(), "unused")
+class BridgeDownTests(unittest.TestCase):
+    def test_message_says_what_to_run_when_the_windows_helper_is_not_answering(self):
         with patch.object(server, "CODEX_BRIDGE", "http://bridge.invalid"), \
+                patch("builtins.open", side_effect=lambda *_, **__: io.StringIO("key")), \
                 patch("urllib.request.urlopen", side_effect=OSError):
-            self.assertEqual(server.bridge_state(), "down")
-        with patch.object(server, "CODEX_BRIDGE", "http://bridge.invalid"), \
-                patch("urllib.request.urlopen", return_value=MagicMock()):
-            self.assertEqual(server.bridge_state(), "up")
+            for path, name in (("/captions", "字幕程式"), ("/run", "AI 功能")):
+                with self.assertRaisesRegex(server.EngineUnavailable, name + "沒有啟動，請執行 codex_bridge.bat"):
+                    server.bridge_post(path, {}, 1)

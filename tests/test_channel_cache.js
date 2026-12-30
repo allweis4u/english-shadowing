@@ -169,3 +169,10 @@ test('儲存空間已滿也能在當前分頁沿用最新結果',async()=>{
   await env.api.check([1]);
   assert.equal(env.calls.length,2);
 });
+
+test('還沒加入自己的節目不算讀取失敗，其他清單是空的才算',async()=>{
+  const env=fixture();
+  env.shows=[];
+  assert.equal((await env.api.directory('list:mine')).length,0);
+  await assert.rejects(env.api.directory('list:learn'),/暫時無法取得頻道清單/);
+});

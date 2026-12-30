@@ -7,7 +7,8 @@ The English interface follows this table. `tests/test_i18n.js` checks that every
 | 中文 | English | 用在哪裡 |
 |---|---|---|
 | 逐字稿 | transcript | 一集的英文全文 |
-| 轉錄 | transcri | transcribe／transcribing／transcription，把聲音變成逐字稿 |
+| 轉文字 | transcri | transcribe／transcribing／transcription，把聲音變成同一種語言的逐字稿。介面不要只寫「轉錄」，會跟翻譯混淆 |
+| 轉成文字 | transcri | 同上 |
 | 擷取清單 | library | 已下載、可播放的集數 |
 | 頻道 | channel | 一個 Podcast 節目的頁面 |
 | 節目 | show | Podcast 節目 |

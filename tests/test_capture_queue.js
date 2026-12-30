@@ -15,12 +15,13 @@ function fixture() {
   const badge = {hidden:true}, panel = {hidden:true, dataset:{}};
   const nodes = {captureBadge:badge, captureJobs:panel};
   const $ = id => nodes[id];
-  const state = {jobs:[], posts:[], reads:[], completed:0, ok:true};
+  const state = {jobs:[], posts:[], reads:[], asked:[], completed:0, ok:true, sure:true};
   const document = {getElementById:$, addEventListener(name, listener) { this[name] = listener; }};
   const {CaptureQueue, Episodes} = vm.runInNewContext(
     [read('episodes.js'), queueSource, startup, '({CaptureQueue, Episodes})'].join('\n'), {
       $, document, window:new EventTarget(), Event, Audio:class {}, esc:String,
       location:{hash:'#library'}, render() {}, setTimeout() {}, clearTimeout() {},
+      confirm(text) { state.asked.push(text); return state.sure; },
       getJSON(url) { state.reads.push(url); return state.jobs; },
       async fetch(url, options) {
         state.posts.push({url, method:options.method, body:options.body ? JSON.parse(options.body) : null});
@@ -67,7 +68,7 @@ test('擷取進度區分排隊、下載及轉錄，完成前最多顯示 99%', a
     await refresh([{...job, state:'transcribing', progress}, second]);
     assert.equal(badge.textContent, pct + '%');
     assert.match(badge.title, /2 集/);
-    assert.ok(panel.innerHTML.includes('轉錄中 ' + pct + '%'));
+    assert.ok(panel.innerHTML.includes('音檔轉文字中 ' + pct + '%'));
     assert.match(panel.innerHTML, new RegExp('<progress[^>]*value="' + pct + '"'));
   }
 });
@@ -81,7 +82,7 @@ test('晚到的舊回應不能抹掉進度或誤報完成，工作完成只通�
   resolve([]);
   await stale;
   assert.equal(badge.textContent, '75%');
-  assert.match(panel.innerHTML, /轉錄中 75%/);
+  assert.match(panel.innerHTML, /音檔轉文字中 75%/);
   assert.equal(state.completed, 0);
   await refresh([]);
   await refresh([]);
@@ -94,7 +95,7 @@ test('失敗時可重試同一集，重試不啟動難度分析', async () => {
   const {badge, panel, refresh, state, press} = fixture();
   await refresh([{...job, state:'error'}]);
   assert.equal(badge.textContent, '!');
-  assert.match(panel.innerHTML, /轉錄失敗/);
+  assert.match(panel.innerHTML, /音檔轉文字失敗/);
   const id = panel.innerHTML.match(/data-retry-job="([^"]+)"/)[1];
   assert.equal(id, job.id);
   const {button, click: retry} = press('[data-retry-job]', {retryJob:id});
@@ -132,6 +133,18 @@ test('排隊中和轉錄中都可以取消，取消後整列從清單消失', as
   }
 });
 
+test('按到取消會先問，反悔就什麼都不動', async () => {
+  const {panel, refresh, state, press} = fixture();
+  await refresh([{...job, state:'transcribing', progress:.5}]);
+  state.sure = false;
+  const {button, click} = press('[data-cancel-job]', {cancelJob:job.id});
+  await click();
+  assert.match(state.asked[0], /確定要取消「Morning News」嗎/);
+  assert.deepEqual(state.posts, []);
+  assert.ok(!button.disabled);
+  assert.match(panel.innerHTML, /Morning News/);
+});
+
 test('取消失敗時按鈕放回去，清單留在原地', async () => {
   const {panel, refresh, state, press} = fixture();
   await refresh([job]);
@@ -151,15 +164,16 @@ test('失敗的那一列按的是「移除」，而且不會送出重試', async
   state.jobs = [];
   await click();
   assert.deepEqual(state.posts.map(p => p.method), ['DELETE']);
+  assert.deepEqual(state.asked, []);   // 已經停了，移除不用再問
   assert.equal(panel.hidden, true);
 });
 
-test('音檔下載好就能先聽，下載中還沒有按鈕', async () => {
+test('音檔下載好就能播放，下載中還沒有按鈕', async () => {
   const {panel, refresh, Episodes} = fixture();
   await refresh([{...job, state:'downloading', progress:.4}]);
   assert.doesNotMatch(panel.innerHTML, /data-listen/);
   await refresh([{...job, localAudio:'/audio/aaaaaaaaaaaa.mp3?v=1'}]);
-  assert.match(panel.innerHTML, /等待轉錄[\s\S]*data-listen="aaaaaaaaaaaa"/);
+  assert.match(panel.innerHTML, /data-listen="aaaaaaaaaaaa"[^>]*>播放<[\s\S]*data-cancel-job[\s\S]*等待音檔轉文字/);   // 順序跟擷取清單一樣
   assert.match(Episodes.action({...job, state:'transcribing', localAudio:'x'}), /data-listen=/);
 });
 
@@ -177,7 +191,7 @@ test('英文摘要：轉錄途中看節目簡介，轉錄好才請 AI 寫，收�
   assert.match(Brief.html(id), /英文摘要 ▾/);
   replies.push({state:'waiting', intro:'About <b>rain</b>'});
   await click('brief', id);
-  assert.match(Brief.html(id, false), /▴[\s\S]*About &lt;b&gt;rain&lt;\/b&gt;[\s\S]*轉錄完成後/);
+  assert.match(Brief.html(id, false), /▴[\s\S]*About &lt;b&gt;rain&lt;\/b&gt;[\s\S]*音檔轉成文字後/);
   assert.deepEqual(calls, ['GET']);
   assert.match(Brief.html(id), /英文摘要 ▾<\/button><\/div>/);   // 轉錄好了，舊的簡介收掉
   replies.push({state:'idle'}, {state:'running'}, {state:'error', msg:'忙線中'});

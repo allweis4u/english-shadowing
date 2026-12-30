@@ -61,7 +61,7 @@ def _measure(doc):
             spans.extend(times)
         else:
             span = _interval(seg.get("start"), seg.get("end"))
-            if not span: raise ValueError("逐字稿缺少有效的語音時間，請重新轉錄。")
+            if not span: raise ValueError("逐字稿缺少有效的語音時間，請重新把音檔轉成文字。")
             spans.append(span)
 
     text = " ".join(lines)
@@ -70,7 +70,7 @@ def _measure(doc):
         raise ValueError("可辨識的英文內容不足，至少需要 20 個英文單字才能估計難度。")
     duration = float(doc.get("duration") or 0)
     if not math.isfinite(duration) or duration <= 0 or max(e for _, e in spans) > duration + .1:
-        raise ValueError("音檔長度與逐字稿時間不完整或不一致，請重新轉錄。")
+        raise ValueError("音檔長度與逐字稿時間不完整或不一致，請重新把音檔轉成文字。")
 
     # 保留自然停頓，略去片頭、片尾和超過兩秒的空白。重疊時段只算一次。
     spans.sort()

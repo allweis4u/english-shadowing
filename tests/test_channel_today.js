@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const source = readFileSync(require.resolve('../app/episodes.js'), 'utf8');
+const pager = readFileSync(require.resolve('../app/pager.js'),'utf8');
 const ttl = 15*60*1000;
 const midnight = Date.parse('2026-12-22T00:00:00+08:00');
 const show = {id:'42',name:'English'};
@@ -15,9 +16,10 @@ function fixture(episodes, checkedAt=midnight) {
   const state={now:midnight+60000, response:{show,episodes,checkedAt}, requests:[], saved:[]};
   const buttons={};
   const nodes={};
-  const node=()=>({value:'',classList:{toggle(){}},setAttribute(k,v){this[k]=v;}});
+  const node=()=>({value:'',after(nav){ this.pager=nav; },replaceChildren(...items){ this.children=items; },getBoundingClientRect:()=>({top:0}),classList:{toggle(){}},setAttribute(k,v){this[k]=v;}});
   for(const filter of ['all','today','ready','todo']) buttons[filter]={...node(),dataset:{filter}};
   const document={
+    createElement:node,
     getElementById(id){ return nodes[id]??=node(); },
     addEventListener(name,fn){ this[name]=fn; },
     removeEventListener(name,fn){ if(this[name]===fn) delete this[name]; }
@@ -39,7 +41,7 @@ function fixture(episodes, checkedAt=midnight) {
     clearTimeout(id){if(id===state.timer) delete state.timer;}
   };
   context.I18n={locale:'zh-TW'};
-  const api=vm.runInNewContext(source+'\nEpisodes',context);
+  const api=vm.runInNewContext(pager+source+'\nEpisodes',context);
   const open=from=>api.channel(1,'42',from);
   const select=filter=>nodes.availability.onclick({target:buttons[filter]});
   return {state,nodes,buttons,open,select,document,api,context};
@@ -71,7 +73,7 @@ test('首頁來的連結預選今天，更新後保留搜尋與批次勾選，�
   await open('today');
   assert.match(nodes.view.innerHTML,/href="#today">← 回首頁/);
   assert.equal(buttons.today['aria-pressed'],'true');
-  assert.match(nodes.list.innerHTML,/data-preview="current"[\s\S]*今天 00:00[\s\S]*開始轉錄/);
+  assert.match(nodes.list.innerHTML,/data-preview="current"[\s\S]*今天 00:00[\s\S]*音檔轉文字/);
   assert.doesNotMatch(nodes.list.innerHTML,/Yesterday/);
   nodes.bulkMode.onclick();
   nodes.checkAll.checked=true;
@@ -172,4 +174,22 @@ test('台灣跨日提前失效，停在今天時自動檢查',async()=>{
   assert.match(nodes.list.innerHTML,/Morning/);
   assert.equal(state.requests.length,2);
   assert.equal(state.saved.length,2);
+});
+
+test('頻道集數每頁 20 集，換篩選回到第一頁，全選包含其他頁',async()=>{
+  const many=Array.from({length:45},(_,i)=>({...old,id:String(i).padStart(12,'0'),title:'Episode '+i+'.',done:false}));
+  const {nodes,open,select,context}=fixture(many);
+  context.window.scrollTo=()=>{};
+  await open();
+  const press=text=>nodes.list.pager.children.find(b=>b.textContent===text).onclick();
+  assert.match(nodes.list.innerHTML,/Episode 19\./);
+  assert.doesNotMatch(nodes.list.innerHTML,/Episode 20\./);
+  press('3');
+  assert.match(nodes.list.innerHTML,/Episode 44\./);
+  select('todo');
+  assert.match(nodes.list.innerHTML,/Episode 0\./);
+  nodes.bulkMode.onclick();
+  nodes.checkAll.checked=true;
+  nodes.checkAll.onchange();
+  assert.match(nodes.selectedCount.textContent,/已選 45 集/);
 });

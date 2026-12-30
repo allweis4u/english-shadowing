@@ -4,9 +4,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 if __package__:
-    from . import desktop_captions, missions
+    from . import adventures, desktop_captions, missions
 else:
-    import desktop_captions, missions
+    import adventures, desktop_captions, missions
 
 LIB = Path(__file__).resolve().parent.parent / "library"
 KEY_FILE = LIB / ".codex_bridge_key"
@@ -109,6 +109,18 @@ def run_codex(task, items):
         prompt, timeout = missions.prompt(items[0]["id"]), 120
         schema = record(reply=STRING, achieved={"type": "array", "items": {"type": "boolean"},
                                                  "minItems": 3, "maxItems": 3}, tip=STRING)
+    elif task == "adventure":
+        if len(items) != 1:
+            raise ValueError("一次只能編一個故事。")
+        adventures.validate(items[0])
+        valid = True
+        prompt, schema, timeout = adventures.PROMPT, adventures.SCHEMA, 300
+    elif task == "sort":
+        if len(items) != 1:
+            raise ValueError("輸入格式錯誤")
+        adventures.validate_sort(items[0])
+        valid = True
+        prompt, schema, timeout = adventures.SORT, adventures.SORT_SCHEMA, 240
     elif task == "grammar":
         valid = len(items) == 1 and isinstance(items[0],str) and 0 < len(items[0]) <= 1500
         schema = record(translation=STRING, structure=STRING, pattern=STRING, tip=STRING, example=STRING, example_zh=STRING)
@@ -173,6 +185,23 @@ def _check(v, sc, path="items"):
         if not isinstance(v, bool): raise ValueError(path + " 不是布林值")
 
 
+def _answer(text, spec, count):
+    """取出符合格式的 JSON。偶爾會寫到一半重來，一次回兩段，取最後一段完整的。"""
+    found, error, at = None, ValueError("回傳筆數不符"), text.find("{")
+    while at >= 0:
+        try:
+            data, end = json.JSONDecoder().raw_decode(text, at)
+            _check(data, spec)
+            if len(data["items"]) == count: found = data["items"]
+        except json.JSONDecodeError as e:
+            if found is None: error = e
+            break
+        except ValueError as e: error = e
+        at = text.find("{", end)
+    if found is None: raise error
+    return found
+
+
 def run_claude(prompt, spec, items, timeout):
     """用 Claude Code CLI（不給任何工具、不存對話）處理一批工作，回傳 items 陣列。"""
     system = (prompt + "\n\nOutput ONLY one JSON object (no code fences, no commentary) that matches this JSON Schema, "
@@ -189,12 +218,7 @@ def run_claude(prompt, spec, items, timeout):
     if out.get("is_error"):
         raise RuntimeError("Claude Code 無法使用：" + str(out.get("result", ""))[:200])
     text = str(out.get("result", "")).strip()
-    if "{" in text: text = text[text.find("{"): text.rfind("}") + 1]
-    data = json.loads(text)
-    _check(data, spec)
-    result = data["items"]
-    if len(result) != len(items): raise ValueError("回傳筆數不符")
-    return result
+    return _answer(text, spec, len(items))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -210,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            return self.send(200, {"ok": True, "engine": "claude" if CLAUDE else "codex", "difficulty": bool(CLAUDE or EXE), "brief": True,
+            return self.send(200, {"ok": True, "engine": "claude" if CLAUDE else "codex", "difficulty": bool(CLAUDE or EXE), "brief": True, "adventure": True, "sort": True,
                                    "captions": CAPTIONS is not None})
         self.send(404, {})
 

@@ -143,9 +143,10 @@ html[data-theme="light"] .news { --tone:#734190; }
   .channel #availability button { padding:7px 4px; }
 }
 
-/* 音檔下載好、還在等轉錄時的播放鈕 */
-.act .listen-now,#captureJobs .listen-now { background:var(--accent); color:#16171b; border-color:transparent; font-weight:600; }
-.act .listen-now,.channel .act .listen-now { margin:6px 0 6px 6px; }
+/* 音檔下載好、還在轉文字的集數：播放鈕跟擷取清單的長得一樣，排在進度前面 */
+.act:has([data-listen]) { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; }
+.act [data-listen],.channel .act [data-listen] { background:var(--accent); color:#16171b; border-color:transparent; }
+.act [data-listen]:hover,.channel .act [data-listen]:hover { background:#ffe4a8; color:#16171b; }
 /* 英文摘要：擷取清單和內文頁共用 */
 .brief button { font:inherit; font-size:14px; color:var(--accent); background:transparent; border:0; padding:5px 0; cursor:pointer; }
 .brief button:hover { text-decoration:underline; }

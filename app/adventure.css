@@ -1,0 +1,36 @@
+/* 單字冒險 */
+.adventure { --tone:#f2a7c3; }
+.study .game.adventure { margin-bottom:14px; }
+.adv-intro { color:#c9cddb; margin-bottom:18px; line-height:1.7; }
+.adventure .panel .round:not(:first-child) { margin-top:22px; }
+.adv-note { color:var(--muted); font-size:14px; margin:4px 0 12px; }
+.adv-genres,.adv-deal { display:flex; flex-wrap:wrap; gap:10px; margin:10px 0; }
+.adventure [data-genre][aria-pressed="true"] { border-color:var(--tone); color:var(--tone); }
+.adv-deal span { color:var(--muted); }
+#advStart { margin-top:14px; }
+#advStart:disabled { opacity:.6; cursor:default; }
+.adv-title { font-size:26px; margin:6px 0 20px; }
+.adv-past,.adv-now,.adv-end { max-width:760px; margin:0 auto 20px; font-size:19px; line-height:1.75; }
+.adventure .adv-title { max-width:760px; margin-inline:auto; }
+.adv-past { color:#b9bdc9; }
+.adv-past p,.adv-now p,.adv-end p { margin:10px 0; }
+.adv-choice { color:var(--tone); }
+.adv-now small { color:var(--muted); font-size:14px; }
+.adv-choices { display:grid; gap:10px; margin-top:18px; }
+.study .adv-choices button { justify-content:flex-start; text-align:left; font-size:17px; line-height:1.45; padding:13px 18px; }
+.study .adv-choices button:hover { border-color:var(--tone); color:var(--tone); }
+.study button.adv-word { display:inline; padding:0; border:0; border-bottom:2px dotted var(--tone); border-radius:0; font:inherit; color:var(--fg); }
+#advCard { position:sticky; bottom:16px; max-width:760px; margin:0 auto; padding:14px 18px; border-radius:14px; border:1px solid var(--tone);
+  background:#232631; box-shadow:0 8px 28px #0009; line-height:1.6; }
+#advCard b { font-size:19px; }
+#advCard small { display:block; color:#b9bdc9; }
+.study #advCard button { padding:2px 8px; border:0; }
+.adv-why { padding:10px 14px; border-left:3px solid var(--tone); background:#1b1e27; font-size:16px; line-height:1.6; }
+.adv-ok { color:#7fd1a5; }
+.adv-shaky { color:var(--tone); }
+.adv-sort { margin-top:28px; }
+.adv-sort summary { cursor:pointer; font-weight:700; }
+.adventure .records button { padding:6px 12px; font-size:14px; }
+.adventure .records.adv-words > div { flex-wrap:wrap; }
+#advIdea { width:100%; box-sizing:border-box; margin:10px 0 4px; padding:13px 16px; border-radius:10px; border:1px solid #3a3f4d; background:#14161c; color:var(--fg); font:inherit; }
+#advIdea:focus-visible { outline:2px solid var(--tone); }

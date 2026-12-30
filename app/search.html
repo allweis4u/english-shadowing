@@ -4,8 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="/i18n.en.js"></script>
 <script src="/i18n.js"></script>
+<script src="/pager.js"></script>
 <title>找聽過的內容</title>
 <style>
+.pager{--dim:var(--muted);--card:var(--panel);--ink:var(--fg);--line:var(--border);--accent-ink:var(--accent)}
 :root{color-scheme:dark;--bg:#0e0e10;--panel:#18181b;--fg:#e8e8ea;--muted:#a0a0a9;--border:#2f2f36;--accent:#f5c542}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif}
@@ -81,7 +83,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:15px;width:max-conte
 
   <div id="intro">
     <section id="trybox" hidden><h2>點一題試試看</h2><div class="tries" id="tries"></div></section>
-    <section id="epbox" hidden><h2 id="epcount"></h2><p class="lead">只會搜尋已經有逐字稿的內容。在首頁轉錄新的一集後，這裡就找得到。</p><ul class="eps" id="eps"></ul></section>
+    <section id="epbox" hidden><h2 id="epcount"></h2><p class="lead">只會搜尋已經有逐字稿的內容。在首頁把新的一集音檔轉成文字後，這裡就找得到。</p><ul class="eps" id="eps"></ul></section>
   </div>
 </main>
 <script>
@@ -169,7 +171,8 @@ ask('','').then(d=>{   // 順便讓伺服器先把模型載好，真正搜尋時
   $('tries').replaceChildren(...tries.map(([,q])=>{const b=el('button','',q);b.onclick=()=>{$('q').value=q;run();scrollTo(0,0)};return b}));
   $('epbox').hidden=false;
   $('epcount').textContent=d.episodes.length?`目前可以搜尋 ${d.episodes.length} 集`:'目前還沒有可以搜尋的內容';
-  $('eps').replaceChildren(...d.episodes.map(e=>{const li=el('li'),a=el('a','',e.title);a.href='/ep/'+e.ep;a.append(el('small','',e.show));li.append(a);return li}));
+  const page=Pager($('eps'),20,()=>list()),list=()=>$('eps').replaceChildren(...page.slice(d.episodes).map(e=>{const li=el('li'),a=el('a','',e.title);a.href='/ep/'+e.ep;a.append(el('small','',e.show));li.append(a);return li}));
+  list();
 }).catch(()=>{});
 if(p.get('q')){$('q').value=p.get('q');run()}
 </script>
