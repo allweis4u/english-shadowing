@@ -771,13 +771,23 @@ def answer_request(query):
     return answer.ask(query, search_request(query)["hits"], codex_run)
 
 # ---------------------------------------------------------------- 小說（文字 → Kokoro 語音 → 跟讀頁）
-# 章節來自 novels/ 裡的 .txt（掛載到 /novels，只讀）。同一本書可能分在好幾個資料夾
-# （例：mybook-part1 1–394、mybook-part2 395–），用資料夾名稱「-」前面的部分合併成一本。
+# 章節是 novels/ 裡的 .txt（掛載到 /novels，只讀）。同一本書可能分在好幾個資料夾
+# （例：mybook-part1、mybook-part2），用資料夾名稱「-」前面的部分合併成一本。
 NOVELS_DIR = os.environ.get("NOVELS_DIR", "/novels")
 KOKORO_DIR = os.environ.get("KOKORO_DIR", "/models/kokoro")
-BOOKS = {   # 資料夾前綴 -> (書名, Kokoro 聲音)
-    "mybook": ("My Book", "am_michael"),
-}
+
+def load_books(path):
+    """{資料夾前綴: (書名, Kokoro 聲音)}。書單是個人資料，放 library/books.json，不寫在程式裡；沒有這個檔就用資料夾名稱當書名。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {key: (book["title"], book.get("voice", "af_heart")) for key, book in json.load(f).items()}
+    except FileNotFoundError:
+        return {}
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        print("books.json 格式不對，先用資料夾名稱當書名:", e, flush=True)
+        return {}
+
+BOOKS = load_books(os.path.join(LIB, "books.json"))
 _kokoro = None
 _tts_cv = threading.Condition()
 _tts_queue = []   # [(book, n)]，依序轉語音
@@ -800,7 +810,7 @@ def novel_books():
     return [b for b in BOOKS if b in found] + sorted(found - set(BOOKS))
 
 def novel_paras(path):
-    t = open(path, encoding="utf-8").read()
+    t = re.sub(r"©[ \t]*\w+", "", open(path, encoding="utf-8").read())   # 網站加在內文裡的版權字樣，不要念出來
     return [re.sub(r"\s+", " ", p).strip() for p in t.split("\n") if p.strip()]
 
 def novel_list(book):

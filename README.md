@@ -4,52 +4,68 @@
 
 [繁體中文](README.zh-TW.md)
 
-A web app for shadowing English podcasts and audiobooks, run locally with Docker. No GPU
-required — the container works on CPU, with no NVIDIA driver or CUDA installed.
+Ask in Chinese or English and jump to the moment a podcast said it, then practise that passage sentence by sentence.
 
-Transcription and translation both run on your own machine. Transcripts, audio and your
-saved words stay in `library/`; nothing is uploaded anywhere.
+- **Semantic search on a CPU.** Keyword (BM25) and multilingual embeddings, merged and reranked by a cross-encoder, in about four seconds.
+- **Measured on questions kept aside.** The right passage is in the top five for 27 of 40, against 11 for keyword search alone. [What works and what does not](evals/README.md).
+- **Answers with real quotes only.** The model answers from the passages found. Code checks that every quote really appears there, and hides the answer if none do.
+
+Built with Python, ONNX Runtime, SQLite and plain JavaScript. Runs in Docker on your own machine, no GPU required.
+
+![Asking in Chinese and finding the English passage](docs/search.png)
 
 ![The shadowing page, one sentence at a time](docs/reader-en.png)
 
 ![A brief of the whole episode, written by AI on request](docs/brief-en.png)
 
-![Asking in Chinese and finding the English passage](docs/search.png)
-
 The screenshots use the short story that ships with the app.
 
-## What it does
+## How search works
 
-- **Shows and new episodes** — pulls show listings from Apple Podcasts. Press **Transcribe audio**
-  and faster-whisper transcribes the episode locally (small, CPU INT8).
-  Difficulty rating for an episode is started by hand, never automatically.
-- **The shadowing page**
-  - Sentence-by-sentence highlighting, single-sentence looping, pause at each paragraph.
-  - Desktop captions on Windows float the current English sentence above other windows.
-  - Side-by-side translation (Traditional Chinese, Taiwan).
-  - Tap a word to save it; Shift-drag to select a phrase; paragraphs can be bookmarked too.
-  - Saved words carry a KK phonetic transcription, an example sentence and 🔊 playback.
-- **Episode brief** — press a button for a connected summary of the whole episode in plain English, followed by
-  numbered takeaways that jump to that point in the audio. Saved after the first time. Needs the AI bridge below.
-- **Review book** — everything you saved, with the original audio clip for each sentence
-  and a cover-the-translation self-test.
-- **Novels** — reads chapter `.txt` files from `novels/`. Read as text, or press
-  **Create audio** to have Kokoro synthesize audio locally and shadow it like a podcast.
-- **Search** — ask in English or Chinese and jump to the moment it was said. Keyword (BM25) and
-  multilingual embeddings, merged and then reranked, all on your CPU in about four seconds, longer when the computer is busy. On
-  40 questions kept aside from tuning, the right passage is in the top five for 27. See [evals/](evals/README.md) for what works and what does not.
-- **Answers from the passages** — press a button and the model answers from the top five results only, with quotes.
-  Code checks that every quote really appears in its passage; with no real quote, the answer is not shown.
-  Needs the AI bridge below.
-- Listening progress, saved words and bookmarks live in `library/app.db` (SQLite).
+```mermaid
+flowchart TD
+    P[Podcast audio] -->|faster-whisper| T[Timed transcript]
+    T --> C[Short passages]
+    Q[Question in Chinese or English] --> K[Keyword search]
+    Q --> V[Embedding search]
+    C --> K
+    C --> V
+    K --> F[Merge by rank]
+    V --> F
+    F --> R[Cross-encoder reranks the top 50]
+    R --> H[Top five, each linked to its moment in the audio]
+    H -->|on request| A[Model answers from these five]
+    A --> X{Quotes found<br>in the passages?}
+    X -->|Yes| S[Show the answer with its quotes]
+    X -->|None| N[Hide the answer]
+```
 
-There is also a daily review built on spaced repetition, a listening cloze exercise, an AI
-grammar breakdown for any sentence that stays beside the text while the audio plays, and a game
-room with a logic puzzle, an AI conversation mission at four CEFR levels, and **Word adventure**:
-AI turns a few of your saved words into an interactive story where the right choice depends on
-understanding them. Pick your own theme, then carry on with a sequel. Needs the AI bridge below.
+| Method | Right passage in the top five | Time per question |
+|---|---|---|
+| Keyword | 11/40 | 3 ms |
+| Embeddings | 23/40 | 5 ms |
+| Merged | 21/40 | 10 ms |
+| Merged, then reranked | **27/40** | about 2.7 s, 4 s in Docker |
 
-The interface comes in English and Traditional Chinese. It follows your browser, and the EN/中文 button switches it. Learning notes written by AI (translations, grammar, difficulty) stay in Chinese. Terms are kept consistent by [docs/glossary.md](docs/glossary.md).
+These 40 questions were written before any reranker was tried and used once. About four in ten reworded questions
+still fail. The transcripts are other people's podcasts, so they are not included and the numbers cannot be reproduced exactly.
+
+## What runs where
+
+- **On your machine:** audio, transcription, search, speech synthesis, and everything you save.
+- **Online, only for the AI features:** translation, grammar, word explanations, difficulty, episode briefs, answers and the AI games
+  send the text involved to Claude Code or Codex under your own login. Without one, listening, transcription and search still work.
+
+## Also in the app
+
+- **Shadowing:** sentence-by-sentence highlighting, looping, translation beside the text, and floating captions on Windows.
+- **Vocabulary:** save a word or phrase with its phonetics, example and original audio, then review it on a spaced schedule.
+- **Podcasts:** show listings from Apple Podcasts, with transcription started by you.
+- **Books:** read chapter `.txt` files, or turn them into audio with Kokoro and shadow them like a podcast.
+- **Games:** a listening cloze, a logic puzzle, AI conversations at four levels, and stories written from your saved words.
+
+The interface comes in English and Traditional Chinese and follows your browser. Learning notes written by AI stay in Chinese.
+Terms are kept consistent by [docs/glossary.md](docs/glossary.md).
 
 ## Tests
 
@@ -66,9 +82,8 @@ No models, keys or network needed. The search evaluation is separate: see [evals
 - Windows with Docker Desktop (Linux containers)
 - Python 3.10+ — for the setup script and the local bridge
 - Optional:
-  - [Codex CLI](https://developers.openai.com/codex/cli/) or Claude Code — difficulty
-    analysis, translation, grammar breakdowns, word explanations and examples
-  - [Ollama](https://ollama.com) — a CPU translation fallback you can switch on yourself
+  - [Claude Code](https://code.claude.com/docs/en/overview) or [Codex CLI](https://developers.openai.com/codex/cli/), signed in — the AI features listed above
+  - [Ollama](https://ollama.com) — a local translation fallback
 
 ## Install
 
@@ -121,13 +136,17 @@ COMPOSE_FILE=docker-compose.yml;compose.gpu.yml
 ```
 novels/
   mybook-part1/     001.txt 002.txt …
-  mybook-part2/    395.txt 396.txt …   ← one book can span folders; the name before "-" merges them
-  another-book/    001.txt …
+  mybook-part2/     101.txt 102.txt …   ← one book can span folders; the name before "-" merges them
+  another-book/     001.txt …
 ```
 
 Each `.txt` is one chapter. The first line is the title, blank lines separate paragraphs.
-Titles and reading voices are configured in `BOOKS` in `app/server.py` (Kokoro voices such
-as `af_heart` or `am_michael`).
+Titles and reading voices go in `library/books.json`, keyed by the folder name before "-". Without it, the
+folder name is the title. Restart the app after changing it.
+
+```json
+{"mybook": {"title": "My Book", "voice": "am_michael"}}
+```
 
 ## A note on content
 
@@ -138,7 +157,15 @@ The bundled short story *The Last Train Home* is original, written so there is s
 try before your first transcript finishes; the audio was synthesized locally with
 [Kokoro](https://github.com/hexgrad/kokoro).
 
-The interface itself is in Traditional Chinese.
+## Where to look
+
+| File | What it does |
+|---|---|
+| `app/search.py` | Passages, index, merging and reranking |
+| `app/answer.py` | Answering from passages and checking the quotes |
+| `app/search_eval.py`, `app/answer_eval.py`, `evals/` | Questions, scoring and results |
+| `app/server.py` | Backend: transcription, translation, words, speech |
+| `app/codex_bridge.py` | Local bridge to Claude Code or Codex |
 
 ## Licence
 
